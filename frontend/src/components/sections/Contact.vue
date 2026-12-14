@@ -2,6 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { contactService, publicService } from '@/services/api/client'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
+import { normalizeWhatsAppNumber as cleanWaNumber } from '@/utils/whatsapp'
+import { resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
 
 const form = ref({ name: '', email: '', phone: '', subject: '', message: '' })
 const settings = ref(null)
@@ -43,62 +45,9 @@ const activeContact = computed(() => {
   }
 })
 
-function cleanWaNumber(val) {
-  if (!val) return ''
-  return String(val).replace(/[^0-9]/g, '')
-}
-
-const mapEmbedUrl = computed(() => {
-  let url = activeContact.value.google_maps_embed?.trim()
-  if (!url) {
-    if (activeContact.value.address) {
-      return `https://maps.google.com/maps?q=${encodeURIComponent(activeContact.value.address)}&z=17&hl=id&output=embed`
-    }
-    return 'https://maps.google.com/maps?q=Yayasan%20GSU&z=17&hl=id&output=embed'
-  }
-
-  // 1. Ekstrak src jika user mem-paste seluruh tag <iframe>
-  const iframeMatch = url.match(/src=["']([^"']+)["']/i)
-  if (iframeMatch) {
-    url = iframeMatch[1]
-  }
-
-  // 2. Jika sudah berupa embed URL Google Maps
-  if (url.includes('/maps/embed') || url.includes('output=embed')) {
-    if (url.includes('output=embed') && !url.includes('z=')) {
-      url += '&z=17&hl=id'
-    }
-    return url
-  }
-
-  // 3. Jika tautan tempat /maps/place/{nama_tempat}
-  const placeMatch = url.match(/\/maps\/place\/([^/@]+)/i)
-  if (placeMatch) {
-    const place = decodeURIComponent(placeMatch[1].replace(/\+/g, ' '))
-    return `https://maps.google.com/maps?q=${encodeURIComponent(place)}&z=17&hl=id&output=embed`
-  }
-
-  // 4. Jika terdapat koordinat latitude,longitude (@-7.123,110.123)
-  const coordMatch = url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
-  if (coordMatch) {
-    return `https://maps.google.com/maps?q=${coordMatch[1]},${coordMatch[2]}&z=17&hl=id&output=embed`
-  }
-
-  // 5. Jika short link maps.app.goo.gl belum ter-resolve oleh backend, gunakan alamat sebagai fallback
-  if (url.includes('maps.app.goo.gl')) {
-    if (activeContact.value.address) {
-      return `https://maps.google.com/maps?q=${encodeURIComponent(activeContact.value.address)}&z=17&hl=id&output=embed`
-    }
-    return 'https://maps.google.com/maps?q=Yayasan%20GSU&z=17&hl=id&output=embed'
-  }
-
-  // 6. Jika teks biasa (alamat)
-  if (!url.startsWith('http://') && !url.startsWith('https://')) {
-    return `https://maps.google.com/maps?q=${encodeURIComponent(url)}&z=17&hl=id&output=embed`
-  }
-
-  return url
-})
+const mapEmbedUrl = computed(() =>
+  resolveGoogleMapsEmbedUrl(activeContact.value.google_maps_embed, activeContact.value.address)
+)
 
 const directMapLink = computed(() => {
   const raw = activeContact.value.google_maps_embed?.trim()

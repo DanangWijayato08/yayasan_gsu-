@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Gallery;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -164,7 +165,7 @@ class SecurityHardeningTest extends TestCase
 
     public function test_public_gallery_show_hides_inactive_items(): void
     {
-        $inactive = \App\Models\Gallery::create([
+        $inactive = Gallery::create([
             'title' => 'Draft Gallery',
             'image' => 'https://example.com/draft.jpg',
             'is_active' => false,

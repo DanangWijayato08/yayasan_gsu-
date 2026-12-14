@@ -5,6 +5,7 @@ import Navbar from './components/common/Navbar.vue'
 import Footer from './components/common/Footer.vue'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
 import { useAuthStore } from '@/stores/auth'
+import { buildWhatsAppUrl } from '@/utils/whatsapp'
 
 const route = useRoute()
 const isAdmin = computed(() => route.meta?.layout === 'admin')
@@ -13,6 +14,20 @@ const authStore = useAuthStore()
 const isMaintenance = computed(
   () => !isAdmin.value && route.name !== 'admin-login' && Boolean(layoutStore.site?.maintenance_mode)
 )
+const isServiceUnavailable = computed(
+  () => !isAdmin.value && route.name !== 'admin-login' && layoutStore.loadError && !layoutStore.loaded
+)
+const fallbackWaUrl = computed(() =>
+  buildWhatsAppUrl(layoutStore.contact?.whatsapp || '6281234567890', 'Assalamualaikum Admin Yayasan GSU, saya ingin mendapatkan informasi donasi.')
+)
+
+async function retryLoadLayout() {
+  try {
+    await layoutStore.load(true)
+  } catch {
+    // Tetap tampilkan layar gangguan sementara bila server masih tidak terjangkau
+  }
+}
 
 function upsertMeta(name, content) {
   if (!content) return
@@ -67,13 +82,37 @@ onMounted(async () => {
         </p>
         <a
           v-if="layoutStore.contact?.whatsapp"
-          :href="'https://wa.me/' + String(layoutStore.contact.whatsapp).replace(/[^0-9]/g, '')"
+          :href="buildWhatsAppUrl(layoutStore.contact.whatsapp)"
           target="_blank"
           rel="noopener noreferrer"
           class="btn btn-primary"
         >
           <i class="fa-brands fa-whatsapp"></i> Hubungi Admin via WhatsApp
         </a>
+      </div>
+    </section>
+    <section v-else-if="isServiceUnavailable" class="maintenance-screen">
+      <div class="maintenance-card">
+        <span class="eyebrow"><i class="fa-solid fa-wifi"></i> Gangguan Koneksi Sementara</span>
+        <h1>Layanan Sedang Tidak Dapat Dijangkau</h1>
+        <p>
+          Mohon maaf, server kami sedang mengalami gangguan sementara atau koneksi internet Anda terputus.
+          Silakan muat ulang halaman beberapa saat lagi atau hubungi admin kami melalui WhatsApp.
+        </p>
+        <div class="maintenance-actions">
+          <button type="button" class="btn btn-primary" :disabled="layoutStore.loading" @click="retryLoadLayout">
+            <i class="fa-solid fa-rotate-right"></i> {{ layoutStore.loading ? 'Memuat...' : 'Muat Ulang' }}
+          </button>
+          <a
+            v-if="fallbackWaUrl"
+            :href="fallbackWaUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="btn btn-outline"
+          >
+            <i class="fa-brands fa-whatsapp"></i> WhatsApp Admin
+          </a>
+        </div>
       </div>
     </section>
     <template v-else-if="!isAdmin">
@@ -125,5 +164,11 @@ onMounted(async () => {
   margin: 14px 0 24px;
   color: var(--color-text-muted);
   line-height: 1.7;
+}
+.maintenance-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  flex-wrap: wrap;
 }
 </style>

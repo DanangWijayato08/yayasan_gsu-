@@ -31,15 +31,15 @@ class AddSecurityHeaders
 
         // Content Security Policy
         $csp = "default-src 'self'; "
-            . "script-src 'self' 'unsafe-inline' cdn.jsdelivr.net cdnjs.cloudflare.com; "
-            . "style-src 'self' 'unsafe-inline' fonts.googleapis.com cdnjs.cloudflare.com; "
-            . "font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com; "
-            . "img-src 'self' data: https:; "
-            . "frame-src 'self' https://maps.google.com https://www.google.com; "
-            . "connect-src 'self' " . config('app.url') . "; "
-            . "frame-ancestors 'self'; "
-            . "base-uri 'self'; "
-            . "form-action 'self';";
+            ."script-src 'self' 'unsafe-inline' cdn.jsdelivr.net cdnjs.cloudflare.com; "
+            ."style-src 'self' 'unsafe-inline' fonts.googleapis.com cdnjs.cloudflare.com; "
+            ."font-src 'self' fonts.gstatic.com cdnjs.cloudflare.com; "
+            ."img-src 'self' data: https:; "
+            ."frame-src 'self' https://maps.google.com https://www.google.com; "
+            ."connect-src 'self' ".config('app.url').'; '
+            ."frame-ancestors 'self'; "
+            ."base-uri 'self'; "
+            ."form-action 'self';";
 
         $response->headers->set('Content-Security-Policy', $csp);
 

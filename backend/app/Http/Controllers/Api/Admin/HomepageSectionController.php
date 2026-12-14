@@ -19,6 +19,7 @@ class HomepageSectionController extends Controller
     {
         $section = HomepageSection::create($this->validated($request));
         $cache->flushHome();
+
         return response()->json($section, 201);
     }
 
@@ -26,6 +27,7 @@ class HomepageSectionController extends Controller
     {
         $homepageSection->update($this->validated($request, $homepageSection));
         $cache->flushHome();
+
         return response()->json($homepageSection);
     }
 
@@ -33,6 +35,7 @@ class HomepageSectionController extends Controller
     {
         $homepageSection->delete();
         $cache->flushHome();
+
         return response()->json(['message' => 'Homepage section deleted']);
     }
 

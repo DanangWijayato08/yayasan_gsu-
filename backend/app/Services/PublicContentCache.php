@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AboutPage;
 use App\Models\ContactSetting;
 use App\Models\DonationSetting;
 use App\Models\FooterSetting;
@@ -9,16 +10,20 @@ use App\Models\Gallery;
 use App\Models\HomepageSection;
 use App\Models\Program;
 use App\Models\SiteSetting;
-use App\Models\AboutPage;
 use Illuminate\Support\Facades\Cache;
 
 class PublicContentCache
 {
     public const LAYOUT_KEY = 'public.layout';
+
     public const HOME_KEY = 'public.home';
+
     public const ABOUT_KEY = 'public.about';
+
     public const PROGRAMS_KEY = 'public.programs';
+
     public const GALLERIES_KEY = 'public.galleries';
+
     public const TTL = 600;
 
     public function layout(): array
@@ -79,5 +84,6 @@ class PublicContentCache
         Cache::forget(self::HOME_KEY);
         Cache::forget(self::PROGRAMS_KEY);
         Cache::forget(self::GALLERIES_KEY);
+        Cache::forget('public.sitemap');
     }
 }

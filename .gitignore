@@ -51,6 +51,8 @@ Thumbs.db
 # Docker
 .docker/
 docker-compose.override.yml
+data/
+.env.prod
 
 # Deployment
 deployment/.env

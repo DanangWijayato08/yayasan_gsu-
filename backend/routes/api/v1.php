@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\Admin\AuditLogController;
 use App\Http\Controllers\Api\Admin\DashboardController;
 use App\Http\Controllers\Api\Admin\HomepageSectionController;
 use App\Http\Controllers\Api\Admin\SingletonController;
@@ -7,9 +8,14 @@ use App\Http\Controllers\Api\Admin\UploadController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ContactController;
 use App\Http\Controllers\Api\GalleryController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\ProgramController;
 use App\Http\Controllers\Api\Public\ContentController;
+use App\Http\Controllers\Api\Public\OgMetaController;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/health', HealthController::class);
+Route::get('/public/og-render', OgMetaController::class);
 
 Route::post('/admin/login', [AuthController::class, 'login'])->middleware('throttle:login');
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login')->name('login');
@@ -40,6 +46,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
         Route::get('/me', [AuthController::class, 'me']);
         Route::get('/dashboard', DashboardController::class);
+        Route::get('/audit-logs', [AuditLogController::class, 'index']);
         Route::post('/upload', UploadController::class);
 
         Route::get('/site-settings', [SingletonController::class, 'show'])->defaults('type', 'site-settings');

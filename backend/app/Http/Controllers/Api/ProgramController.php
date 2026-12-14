@@ -3,40 +3,50 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\SaveProgramRequest;
 use App\Models\Program;
 use App\Services\PublicContentCache;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Validation\Rule;
 
 class ProgramController extends Controller
 {
-    public function index()
+    public function index(): JsonResponse
     {
-        return response()->json(
-            Cache::remember(PublicContentCache::PROGRAMS_KEY, PublicContentCache::TTL, fn () => 
-                Program::where('is_active', true)->orderBy('sort_order')->latest()->get()->toArray()
-            ), 200
+        $programs = Cache::remember(
+            PublicContentCache::PROGRAMS_KEY,
+            PublicContentCache::TTL,
+            fn (): array => Program::where('is_active', true)->orderBy('sort_order')->latest()->get()->toArray()
         );
+
+        return response()->json($programs, 200);
     }
 
-    public function featured()
+    public function featured(): JsonResponse
     {
-        return response()->json(
-            Cache::remember('public.programs.featured', PublicContentCache::TTL, fn () => 
-                Program::where('is_active', true)->where('is_featured', true)->orderBy('sort_order')->latest()->get()->toArray()
-            ), 200
+        $programs = Cache::remember(
+            'public.programs.featured',
+            PublicContentCache::TTL,
+            fn (): array => Program::where('is_active', true)
+                ->where('is_featured', true)
+                ->orderBy('sort_order')
+                ->latest()
+                ->get()
+                ->toArray()
         );
+
+        return response()->json($programs, 200);
     }
 
-    public function adminIndex(Request $request)
+    public function adminIndex(Request $request): JsonResponse
     {
-        $perPage = min((int) $request->integer('per_page', 10), 50);
+        $perPage = min(max((int) $request->integer('per_page', 10), 1), 50);
         $query = Program::query();
 
         if ($search = $request->string('search')->toString()) {
             $likeOp = config('database.default') === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($search, $likeOp) {
+            $query->where(function ($q) use ($search, $likeOp): void {
                 $q->where('title', $likeOp, "%{$search}%")
                     ->orWhere('category', $likeOp, "%{$search}%")
                     ->orWhere('short_description', $likeOp, "%{$search}%");
@@ -54,58 +64,45 @@ class ProgramController extends Controller
         return response()->json($query->orderBy('sort_order')->latest()->paginate($perPage), 200);
     }
 
-    public function store(Request $request, PublicContentCache $cache)
+    public function store(SaveProgramRequest $request, PublicContentCache $cache): JsonResponse
     {
-        $validated = $this->validateProgram($request);
-        $program = Program::create($validated);
-        $cache->flushPublicLists();
-        Cache::forget('public.programs.featured');
+        $program = Program::create($request->validated());
+        $this->flushProgramCaches($cache);
+
         return response()->json($program, 201);
     }
 
-    public function show(Program $program)
+    public function show(Program $program): JsonResponse
     {
         return response()->json($program, 200);
     }
 
-    public function showBySlug(string $slug)
+    public function showBySlug(string $slug): JsonResponse
     {
         $program = Program::where('slug', $slug)->where('is_active', true)->firstOrFail();
+
         return response()->json($program, 200);
     }
 
-    public function update(Request $request, Program $program, PublicContentCache $cache)
+    public function update(SaveProgramRequest $request, Program $program, PublicContentCache $cache): JsonResponse
     {
-        $validated = $this->validateProgram($request, $program);
-        $program->update($validated);
-        $cache->flushPublicLists();
-        Cache::forget('public.programs.featured');
+        $program->update($request->validated());
+        $this->flushProgramCaches($cache);
+
         return response()->json($program, 200);
     }
 
-    public function destroy(Program $program, PublicContentCache $cache)
+    public function destroy(Program $program, PublicContentCache $cache): JsonResponse
     {
         $program->delete();
-        $cache->flushPublicLists();
-        Cache::forget('public.programs.featured');
+        $this->flushProgramCaches($cache);
+
         return response()->json(['message' => 'Program berhasil dihapus'], 200);
     }
 
-    private function validateProgram(Request $request, ?Program $program = null): array
+    private function flushProgramCaches(PublicContentCache $cache): void
     {
-        return $request->validate([
-            'title' => [$program ? 'sometimes' : 'required', 'string', 'max:255'],
-            'slug' => ['nullable', 'string', 'max:255', Rule::unique('programs', 'slug')->ignore($program?->id)],
-            'category' => [$program ? 'sometimes' : 'required', 'string', 'max:100'],
-            'short_description' => 'nullable|string',
-            'description' => [$program ? 'sometimes' : 'required', 'string'],
-            'image' => 'nullable|string|max:2048',
-            'target_amount' => 'nullable|integer|min:0',
-            'collected_amount' => 'nullable|integer|min:0',
-            'beneficiaries_count' => 'nullable|integer|min:0',
-            'is_featured' => 'nullable|boolean',
-            'is_active' => 'nullable|boolean',
-            'sort_order' => 'nullable|integer|min:0',
-        ]);
+        $cache->flushPublicLists();
+        Cache::forget('public.programs.featured');
     }
 }

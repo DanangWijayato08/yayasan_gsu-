@@ -20,7 +20,7 @@ class DatabaseSeeder extends Seeder
             ProgramSeeder::class,
         ]);
 
-        SiteSetting::updateOrCreate(['id' => 1], [
+        SiteSetting::firstOrCreate(['id' => 1], [
             'site_name' => 'Gerakan Sedekah Umat',
             'meta_title' => 'Gerakan Sedekah Umat',
             'meta_description' => 'Website resmi Yayasan Gerakan Sedekah Umat.',
@@ -61,13 +61,13 @@ class DatabaseSeeder extends Seeder
         ];
 
         foreach ($homepageSections as $section) {
-            HomepageSection::updateOrCreate(
+            HomepageSection::firstOrCreate(
                 ['section_key' => $section['section_key']],
                 $section
             );
         }
 
-        AboutPage::updateOrCreate(['id' => 1], [
+        AboutPage::firstOrCreate(['id' => 1], [
             'title' => 'Tentang Yayasan Gerakan Sedekah Umat',
             'description' => 'Gerakan Sedekah Umat hadir untuk mengelola amanah kebaikan secara profesional, transparan, dan berdampak bagi masyarakat.',
             'vision' => 'Menjadi gerakan sosial Islam yang terpercaya dalam menebar manfaat dan pemberdayaan umat.',
@@ -77,7 +77,7 @@ class DatabaseSeeder extends Seeder
             'legal_info' => 'Informasi legalitas dapat diperbarui melalui dashboard admin.',
         ]);
 
-        DonationSetting::updateOrCreate(['id' => 1], [
+        DonationSetting::firstOrCreate(['id' => 1], [
             'title' => 'Setiap Rupiah Membawa Harapan',
             'description' => 'Salurkan donasi terbaik Anda melalui rekening resmi yayasan atau konfirmasi melalui WhatsApp.',
             'collected_amount' => 850000000,
@@ -90,7 +90,7 @@ class DatabaseSeeder extends Seeder
             'suggested_amounts' => [50000, 100000, 250000, 500000],
         ]);
 
-        ContactSetting::updateOrCreate(['id' => 1], [
+        ContactSetting::firstOrCreate(['id' => 1], [
             'address' => 'Suronandan RT 3, Ngaranan, Sendangrejo, Kec. Minggir, Kabupaten Sleman, Daerah Istimewa Yogyakarta 55264',
             'email' => 'yayasansemat@gmail.com',
             'phone' => '+62 812-3456-7890',
@@ -98,11 +98,11 @@ class DatabaseSeeder extends Seeder
             'instagram_url' => 'https://www.instagram.com/yayasan.gsu/',
             'tiktok_url' => 'https://www.tiktok.com/@gerakansedekahumat',
             'facebook_url' => 'https://facebook.com/',
-            'google_maps_embed' => 'https://maps.google.com/maps?q=Suronandan%20RT%203%2C%20Ngaranan%2C%20Sendangrejo%2C%20Kec.%20Minggir%2C%20Kabupaten%20Sleman%2C%20Daerah%20Istimewa%20Yogyakarta&t=&z=16&ie=UTF8&iwloc=&output=embed',
+            'google_maps_embed' => 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3953.5!2d110.25!3d-7.73!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x0%3A0x0!2sSuronandan%2C%20Minggir%2C%20Sleman!5e0!3m2!1sid!2sid!4v1700000000000',
             'operational_hours' => 'Senin - Jumat, 09.00 - 17.00 WIB',
         ]);
 
-        FooterSetting::updateOrCreate(['id' => 1], [
+        FooterSetting::firstOrCreate(['id' => 1], [
             'description' => 'Gerakan Sedekah Umat menghubungkan kebaikan para donatur dengan penerima manfaat.',
             'copyright_text' => '(c) 2026 Gerakan Sedekah Umat. Semua hak dilindungi.',
             'quick_links' => [

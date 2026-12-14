@@ -53,9 +53,10 @@ class ProgramSeeder extends Seeder
         ];
 
         foreach ($programs as $program) {
-            Program::updateOrCreate(
-                ['slug' => Str::slug($program['title'])],
-                $program + ['slug' => Str::slug($program['title'])]
+            $slug = Str::slug($program['title']);
+            Program::firstOrCreate(
+                ['slug' => $slug],
+                $program + ['slug' => $slug]
             );
         }
     }

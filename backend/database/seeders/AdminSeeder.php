@@ -10,6 +10,12 @@ class AdminSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            $this->command?->warn('AdminSeeder dilewati pada environment production. Gunakan: php artisan gsu:create-admin');
+
+            return;
+        }
+
         User::updateOrCreate(
             ['email' => 'admin@sedekahumat.org'],
             [

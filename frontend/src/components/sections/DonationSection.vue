@@ -3,19 +3,31 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import ProgressBar from '../common/ProgressBar.vue'
 import { publicService } from '@/services/api/client'
+import { buildWhatsAppUrl } from '@/utils/whatsapp'
+import { formatRupiah as formatRp } from '@/utils/formatters'
 
 const route = useRoute()
 const settings = ref(null)
 const amounts = computed(() => settings.value?.suggested_amounts?.length ? settings.value.suggested_amounts : [10000, 25000, 50000, 100000, 500000])
 const selectedAmount = ref(50000)
 const customAmount = ref('')
+const amountError = ref('')
 const method = ref('qris')
 const form = ref({ name: '', email: '', phone: '' })
 const submitted = ref(false)
 const copied = ref(false)
 const step = ref(1)
 
-const finalAmount = computed(() => customAmount.value ? Number(customAmount.value) : selectedAmount.value)
+const finalAmount = computed(() => {
+  const raw = String(customAmount.value ?? '').trim()
+  if (raw !== '') {
+    if (!/^\d+$/.test(raw)) return 0
+    const parsed = Number.parseInt(raw, 10)
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0
+  }
+  const preset = Number(selectedAmount.value)
+  return Number.isFinite(preset) && preset > 0 ? preset : 0
+})
 const collectedAmount = computed(() => Number(settings.value?.collected_amount ?? 0))
 const targetAmount = computed(() => Number(settings.value?.target_amount ?? 0))
 const activeProgramTitle = computed(() => {
@@ -51,16 +63,25 @@ onMounted(async () => {
 function pick(a) {
   selectedAmount.value = a
   customAmount.value = ''
+  amountError.value = ''
   step.value = 2
 }
 
-function formatRp(n) {
-  return 'Rp' + Number(n || 0).toLocaleString('id-ID')
+function onCustomAmountInput(event) {
+  const cleaned = String(event.target.value || '').replace(/\D/g, '')
+  customAmount.value = cleaned
+  amountError.value = ''
 }
 
 function submit() {
+  amountError.value = ''
+  if (!Number.isFinite(finalAmount.value) || finalAmount.value <= 0) {
+    amountError.value = 'Masukkan nominal donasi yang valid (lebih dari Rp0).'
+    step.value = 1
+    return
+  }
+
   const rawPhone = settings.value?.whatsapp_number || '6281234567890'
-  const phone = rawPhone.replace(/\D/g, '')
   const donorName = form.value.name?.trim() || 'Hamba Allah'
   const methodLabel = method.value === 'qris' ? 'QRIS' : method.value === 'transfer' ? 'Transfer Bank' : 'E-Wallet'
 
@@ -75,9 +96,9 @@ function submit() {
   msg += `--------------------------------\n`
   msg += `Mohon konfirmasi dan info penyaluran. Terima kasih.`
 
-  const encoded = encodeURIComponent(msg)
-  if (phone) {
-    window.open(`https://wa.me/${phone}?text=${encoded}`, '_blank')
+  const waUrl = buildWhatsAppUrl(rawPhone, msg)
+  if (waUrl) {
+    window.open(waUrl, '_blank', 'noopener,noreferrer')
   }
   submitted.value = true
   setTimeout(() => (submitted.value = false), 3500)
@@ -130,12 +151,18 @@ function submit() {
           </button>
         </div>
         <input
-          v-model="customAmount"
-          type="number"
-          placeholder="Atau masukkan nominal lain"
+          :value="customAmount"
+          type="text"
+          inputmode="numeric"
+          pattern="[0-9]*"
+          placeholder="Atau masukkan nominal lain (contoh: 75000)"
           class="donate__input"
+          @input="onCustomAmountInput"
           @focus="step = 2"
         />
+        <p v-if="amountError" class="donate__error" role="alert">
+          <i class="fa-solid fa-circle-exclamation"></i> {{ amountError }}
+        </p>
       </div>
 
       <div v-show="step >= 2">
@@ -636,6 +663,18 @@ function submit() {
   padding: 14px 18px;
   border-radius: var(--radius-sm);
   font-size: 0.88rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.donate__error {
+  margin-top: 10px;
+  color: #b91c1c;
+  background: rgba(185, 28, 28, 0.08);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 0.85rem;
   display: flex;
   align-items: center;
   gap: 8px;

@@ -1,7 +1,7 @@
 import axios from 'axios'
 
 function getBaseApiUrl() {
-  const envUrl = import.meta.env.VITE_API_URL
+  const envUrl = (import.meta.env.VITE_API_URL || '').trim()
   if (typeof window !== 'undefined') {
     const host = window.location.hostname
     const isLocalHost = host === 'localhost' || host === '127.0.0.1'
@@ -17,7 +17,11 @@ function getBaseApiUrl() {
       return '/api'
     }
   }
-  return envUrl || '/api'
+  // Same-Origin default di produksi: jika VITE_API_URL kosong atau '/api', gunakan '/api' tanpa CORS preflight.
+  if (!envUrl || envUrl === '/api') {
+    return '/api'
+  }
+  return envUrl
 }
 
 const API_URL = getBaseApiUrl()

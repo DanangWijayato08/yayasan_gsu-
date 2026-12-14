@@ -2,21 +2,23 @@
 
 namespace App\Http\Controllers\Api\Admin;
 
+use App\Enums\UploadFolder;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\UploadImageRequest;
 use App\Services\SupabaseStorageService;
-use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 
 class UploadController extends Controller
 {
-    public function __invoke(Request $request, SupabaseStorageService $storage)
+    public function __invoke(UploadImageRequest $request, SupabaseStorageService $storage): JsonResponse
     {
-        $validated = $request->validate([
-            'image' => 'required|image|mimes:jpg,jpeg,png,webp|max:5120',
-            'folder' => 'nullable|string|in:logos,hero,programs,galleries,donation,about,qris,uploads',
-        ]);
+        $validated = $request->validated();
 
         try {
-            $uploaded = $storage->upload($validated['image'], $validated['folder'] ?? 'uploads');
+            $uploaded = $storage->upload(
+                $validated['image'],
+                $validated['folder'] ?? UploadFolder::Uploads->value
+            );
 
             return response()->json([
                 'message' => 'Upload berhasil',

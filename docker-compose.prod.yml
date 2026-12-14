@@ -1,0 +1,194 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  gsu-gateway:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        VITE_API_URL: /api
+    container_name: gsu_gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GSU_HOST_PORT:-8088}:80"
+    volumes:
+      - ${GSU_DATA_DIR:-./data}/storage:/var/www/storage:ro
+    depends_on:
+      gsu-backend:
+        condition: service_healthy
+    networks:
+      - gsu_internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  gsu-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gsu_backend
+    restart: unless-stopped
+    env_file:
+      - ./backend/.env.production
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-https://ganti-domain-gsu.org}
+      DB_CONNECTION: pgsql
+      DB_HOST: gsu-db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-gsu_prod}
+      DB_USERNAME: ${DB_USERNAME:-gsu_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi}
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: gsu-redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi}
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      STORAGE_MODE: ${STORAGE_MODE:-local}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+    volumes:
+      - ${GSU_DATA_DIR:-./data}/storage:/var/www/html/storage/app/public
+    depends_on:
+      gsu-db:
+        condition: service_healthy
+      gsu-redis:
+        condition: service_healthy
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/api/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    networks:
+      - gsu_internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  gsu-scheduler:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: gsu_scheduler
+    restart: unless-stopped
+    command: ["php", "/var/www/html/artisan", "schedule:work"]
+    env_file:
+      - ./backend/.env.production
+    environment:
+      APP_ENV: production
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-https://ganti-domain-gsu.org}
+      DB_CONNECTION: pgsql
+      DB_HOST: gsu-db
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-gsu_prod}
+      DB_USERNAME: ${DB_USERNAME:-gsu_user}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi}
+      REDIS_CLIENT: phpredis
+      REDIS_HOST: gsu-redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi}
+      CACHE_STORE: redis
+      SESSION_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      STORAGE_MODE: ${STORAGE_MODE:-local}
+    volumes:
+      - ${GSU_DATA_DIR:-./data}/storage:/var/www/html/storage/app/public
+    depends_on:
+      gsu-db:
+        condition: service_healthy
+      gsu-redis:
+        condition: service_healthy
+    networks:
+      - gsu_internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 192M
+
+  gsu-db:
+    image: postgres:16-alpine
+    container_name: gsu_db
+    restart: unless-stopped
+    stop_grace_period: 60s
+    environment:
+      POSTGRES_DB: ${DB_DATABASE:-gsu_prod}
+      POSTGRES_USER: ${DB_USERNAME:-gsu_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD wajib diisi}
+    # Tuning hemat I/O HDD & memori untuk server Linux pribadi
+    command:
+      - "postgres"
+      - "-c"
+      - "shared_buffers=128MB"
+      - "-c"
+      - "work_mem=4MB"
+      - "-c"
+      - "maintenance_work_mem=64MB"
+      - "-c"
+      - "effective_cache_size=256MB"
+      - "-c"
+      - "checkpoint_completion_target=0.9"
+      - "-c"
+      - "max_connections=50"
+    volumes:
+      - ${GSU_DATA_DIR:-./data}/postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-gsu_user} -d ${DB_DATABASE:-gsu_prod}"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gsu_internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  gsu-redis:
+    image: valkey/valkey:8-alpine
+    container_name: gsu_redis
+    restart: unless-stopped
+    command:
+      - "valkey-server"
+      - "--requirepass"
+      - "${REDIS_PASSWORD:?REDIS_PASSWORD wajib diisi}"
+      - "--maxmemory"
+      - "64mb"
+      - "--maxmemory-policy"
+      - "allkeys-lru"
+      - "--save"
+      - ""
+      - "--appendonly"
+      - "no"
+    healthcheck:
+      test: ["CMD-SHELL", "valkey-cli -a ${REDIS_PASSWORD} ping | grep -q PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gsu_internal
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+networks:
+  gsu_internal:
+    driver: bridge

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted } from 'vue'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
+import { normalizeWhatsAppNumber as cleanWaNumber } from '@/utils/whatsapp'
 
 const year = new Date().getFullYear()
 const layoutStore = usePublicLayoutStore()
@@ -52,11 +53,6 @@ const contactData = computed(() => {
     facebook_url: c?.facebook_url || null,
   }
 })
-
-function cleanWaNumber(val) {
-  if (!val) return ''
-  return String(val).replace(/[^0-9]/g, '')
-}
 
 const quickLinks = computed(() => {
   const links = footer.value?.quick_links

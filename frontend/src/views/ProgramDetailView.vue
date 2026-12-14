@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import ProgressBar from '@/components/common/ProgressBar.vue'
 import { programService } from '@/services/api/client'
+import { formatRupiah } from '@/utils/formatters'
 
 const route = useRoute()
 const program = ref(null)
@@ -18,10 +19,6 @@ const percentage = computed(() => {
   if (!targetAmount.value || targetAmount.value <= 0) return 0
   return Math.min(100, Math.round((currentAmount.value / targetAmount.value) * 100))
 })
-
-function formatRupiah(value) {
-  return 'Rp' + Number(value || 0).toLocaleString('id-ID')
-}
 
 onMounted(async () => {
   try {

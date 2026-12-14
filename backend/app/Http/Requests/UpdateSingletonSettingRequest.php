@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+class UpdateSingletonSettingRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function rules(): array
+    {
+        $type = (string) $this->route('type');
+
+        return match ($type) {
+            'contact-settings' => [
+                'address' => ['nullable', 'string', 'max:500'],
+                'email' => ['nullable', 'email', 'max:255'],
+                'phone' => ['nullable', 'string', 'max:50'],
+                'whatsapp' => ['nullable', 'string', 'max:50'],
+                'instagram_url' => ['nullable', 'url', 'max:255'],
+                'facebook_url' => ['nullable', 'url', 'max:255'],
+                'youtube_url' => ['nullable', 'url', 'max:255'],
+                'tiktok_url' => ['nullable', 'url', 'max:255'],
+                'google_maps_embed' => ['nullable', 'string', 'max:2048', 'regex:/^https:\/\/www\.google\.com\/maps\/embed/i'],
+                'operational_hours' => ['nullable', 'string', 'max:255'],
+            ],
+            'site-settings' => [
+                'site_name' => ['nullable', 'string', 'max:255'],
+                'logo' => ['nullable', 'string', 'max:2048'],
+                'favicon' => ['nullable', 'string', 'max:2048'],
+                'meta_title' => ['nullable', 'string', 'max:255'],
+                'meta_description' => ['nullable', 'string', 'max:1000'],
+                'meta_keywords' => ['nullable', 'string', 'max:500'],
+                'primary_color' => ['nullable', 'string', 'max:50'],
+                'maintenance_mode' => ['nullable', 'boolean'],
+            ],
+            'about' => [
+                'title' => ['nullable', 'string', 'max:255'],
+                'description' => ['nullable', 'string'],
+                'vision' => ['nullable', 'string'],
+                'mission' => ['nullable', 'array'],
+                'values' => ['nullable', 'array'],
+                'image' => ['nullable', 'string', 'max:2048'],
+                'legal_info' => ['nullable', 'string'],
+                'organization_structure' => ['nullable', 'array'],
+            ],
+            'donation-settings' => [
+                'title' => ['nullable', 'string', 'max:255'],
+                'description' => ['nullable', 'string'],
+                'collected_amount' => ['nullable', 'integer', 'min:0'],
+                'target_amount' => ['nullable', 'integer', 'min:0'],
+                'bank_name' => ['nullable', 'string', 'max:100'],
+                'bank_account_number' => ['nullable', 'string', 'max:100'],
+                'bank_account_holder' => ['nullable', 'string', 'max:255'],
+                'qris_image' => ['nullable', 'string', 'max:2048'],
+                'whatsapp_number' => ['nullable', 'string', 'max:50'],
+                'payment_instruction' => ['nullable', 'string'],
+                'suggested_amounts' => ['nullable', 'array'],
+            ],
+            'footer-settings' => [
+                'description' => ['nullable', 'string'],
+                'copyright_text' => ['nullable', 'string', 'max:255'],
+                'quick_links' => ['nullable', 'array'],
+                'social_links' => ['nullable', 'array'],
+            ],
+            default => [],
+        };
+    }
+}

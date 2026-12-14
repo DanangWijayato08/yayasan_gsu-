@@ -1,15 +1,12 @@
 <script setup>
 import { computed } from 'vue'
 import ProgressBar from '../common/ProgressBar.vue'
+import { formatRupiah } from '@/utils/formatters'
 
 const props = defineProps({
   program: { type: Object, required: true },
   eager: { type: Boolean, default: false },
 })
-
-function formatRupiah(value) {
-  return 'Rp' + Number(value || 0).toLocaleString('id-ID')
-}
 
 const fallbackImage = 'https://images.unsplash.com/photo-1488521787991-ed7bbaae773c?q=80&w=800&auto=format&fit=crop'
 

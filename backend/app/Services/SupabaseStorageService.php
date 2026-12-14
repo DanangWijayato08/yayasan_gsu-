@@ -10,40 +10,59 @@ use RuntimeException;
 
 class SupabaseStorageService
 {
+    public function __construct(
+        private readonly ImageProcessorService $imageProcessor
+    ) {}
+
     public function upload(UploadedFile $file, string $folder = 'uploads'): array
     {
-        $url = rtrim((string) config('services.supabase.url'), '/');
-        $key = (string) config('services.supabase.service_role_key');
-        $bucket = (string) config('services.supabase.storage_bucket', 'public-assets');
+        $processed = $this->imageProcessor->process($file, $folder);
+        $mode = strtolower((string) config('services.storage.mode', 'local'));
 
-        // Check if Supabase cloud storage credentials are configured
-        if (!empty($url) && !empty($key)) {
+        if ($mode === 'supabase') {
+            $url = rtrim((string) config('services.supabase.url'), '/');
+            $key = (string) config('services.supabase.service_role_key');
+            $bucket = (string) config('services.supabase.storage_bucket', 'public-assets');
+
+            if (empty($url) || empty($key)) {
+                if (app()->isProduction()) {
+                    throw new RuntimeException('Konfigurasi Supabase Storage tidak lengkap saat STORAGE_MODE=supabase.');
+                }
+
+                return $this->uploadToLocal($processed, $folder);
+            }
+
             try {
-                return $this->uploadToSupabase($file, $folder, $url, $key, $bucket);
+                return $this->uploadToSupabase($processed, $folder, $url, $key, $bucket);
             } catch (\Throwable $e) {
-                // If Supabase fails (e.g. network/credentials), fallback to local storage
                 report($e);
+
+                if (app()->isProduction()) {
+                    throw new RuntimeException('Gagal mengunggah aset ke Supabase Storage.', 0, $e);
+                }
+
+                return $this->uploadToLocal($processed, $folder);
             }
         }
 
-        // Fallback to local public disk
-        return $this->uploadToLocal($file, $folder);
+        return $this->uploadToLocal($processed, $folder);
     }
 
-    private function uploadToSupabase(UploadedFile $file, string $folder, string $url, string $key, string $bucket): array
+    /**
+     * @param  array{contents: string, extension: string, mime: string}  $processed
+     */
+    private function uploadToSupabase(array $processed, string $folder, string $url, string $key, string $bucket): array
     {
         $folder = trim($folder, '/');
-        $extension = strtolower($file->extension() ?: $file->getClientOriginalExtension());
-        $path = ($folder ? $folder.'/' : '').Str::uuid().'.'.$extension;
-        $mime = $file->getMimeType() ?: 'application/octet-stream';
+        $path = ($folder ? $folder.'/' : '').Str::uuid().'.'.$processed['extension'];
 
         $response = Http::withToken($key)
             ->withHeaders([
                 'apikey' => $key,
                 'x-upsert' => 'true',
-                'Content-Type' => $mime,
+                'Content-Type' => $processed['mime'],
             ])
-            ->withBody(file_get_contents($file->getRealPath()), $mime)
+            ->withBody($processed['contents'], $processed['mime'])
             ->post("{$url}/storage/v1/object/{$bucket}/{$path}");
 
         if ($response->failed()) {
@@ -57,22 +76,24 @@ class SupabaseStorageService
         ];
     }
 
-    private function uploadToLocal(UploadedFile $file, string $folder): array
+    /**
+     * @param  array{contents: string, extension: string, mime: string}  $processed
+     */
+    private function uploadToLocal(array $processed, string $folder): array
     {
         $folder = trim($folder, '/');
-        $extension = strtolower($file->extension() ?: $file->getClientOriginalExtension());
-        $filename = Str::uuid().'.'.$extension;
+        $filename = Str::uuid().'.'.$processed['extension'];
         $targetDirectory = $folder ?: 'uploads';
+        $storedPath = $targetDirectory.'/'.$filename;
 
-        $storedPath = $file->storeAs($targetDirectory, $filename, 'public');
+        $saved = Storage::disk('public')->put($storedPath, $processed['contents']);
 
-        if (!$storedPath) {
+        if (! $saved) {
             throw new RuntimeException('Gagal menyimpan file ke penyimpanan lokal.');
         }
 
-        // Normalize public URL using the current request host and scheme
-        $baseUrl = request()?->getSchemeAndHttpHost() ?: rtrim(config('app.url', 'http://localhost'), '/');
-        $url = $baseUrl . '/storage/' . ltrim($storedPath, '/');
+        $baseUrl = request()?->getSchemeAndHttpHost() ?: rtrim((string) config('app.url', 'http://localhost'), '/');
+        $url = $baseUrl.'/storage/'.ltrim($storedPath, '/');
 
         return [
             'bucket' => 'local-public',
