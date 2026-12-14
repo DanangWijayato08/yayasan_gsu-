@@ -98,13 +98,18 @@ const socialLinks = computed(() => {
     list.push({ label: 'Facebook', type: 'facebook', url: c.facebook_url })
   }
 
-  // Fallback ke footer_settings jika ada tautan tambahan
+  // Fallback ke footer_settings jika ada tautan tambahan (hindari duplikasi platform yang sama)
   if (Array.isArray(footer.value?.social_links)) {
     for (const item of footer.value.social_links) {
-      if (item?.url && !list.some((s) => s.url === item.url)) {
+      if (!item?.url) continue
+      const type = detectType(item.label || item.url)
+      const isDuplicate = list.some(
+        (s) => s.url === item.url || (type !== 'link' && s.type === type)
+      )
+      if (!isDuplicate) {
         list.push({
           label: item.label || 'Sosial',
-          type: detectType(item.label || item.url),
+          type,
           url: item.url,
         })
       }

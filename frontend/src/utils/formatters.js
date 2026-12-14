@@ -60,3 +60,19 @@ export function resolveGoogleMapsEmbedUrl(rawEmbed, fallbackAddress = '') {
 
   return url
 }
+
+/**
+ * Bangun URL Google Maps yang valid untuk dibuka langsung di tab/aplikasi Maps
+ * (TIDAK pernah mengembalikan URL /maps/embed atau output=embed).
+ */
+export function resolveGoogleMapsDirectUrl(rawEmbed, fallbackAddress = '') {
+  const raw = typeof rawEmbed === 'string' ? rawEmbed.trim() : ''
+  const isEmbedUrl = raw.includes('/maps/embed') || raw.includes('output=embed') || raw.includes('<iframe')
+
+  if (raw && !isEmbedUrl && (raw.includes('maps.app.goo.gl') || raw.includes('google.com/maps'))) {
+    return raw
+  }
+
+  const destination = (fallbackAddress || '').trim() || 'Yayasan Gerakan Sedekah Umat'
+  return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
+}

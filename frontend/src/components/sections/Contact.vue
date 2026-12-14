@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { contactService, publicService } from '@/services/api/client'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
 import { normalizeWhatsAppNumber as cleanWaNumber } from '@/utils/whatsapp'
-import { resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
+import { resolveGoogleMapsDirectUrl, resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
 
 const form = ref({ name: '', email: '', phone: '', subject: '', message: '' })
 const settings = ref(null)
@@ -49,17 +49,9 @@ const mapEmbedUrl = computed(() =>
   resolveGoogleMapsEmbedUrl(activeContact.value.google_maps_embed, activeContact.value.address)
 )
 
-const directMapLink = computed(() => {
-  const raw = activeContact.value.google_maps_embed?.trim()
-  if (raw && (raw.includes('maps.app.goo.gl') || raw.includes('google.com/maps'))) {
-    const iframeMatch = raw.match(/src=["']([^"']+)["']/i)
-    return iframeMatch ? iframeMatch[1] : raw
-  }
-  if (activeContact.value.address) {
-    return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(activeContact.value.address)}`
-  }
-  return 'https://www.google.com/maps/search/?api=1&query=Yayasan+GSU'
-})
+const directMapLink = computed(() =>
+  resolveGoogleMapsDirectUrl(activeContact.value.google_maps_embed, activeContact.value.address)
+)
 
 onMounted(async () => {
   try {
