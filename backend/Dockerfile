@@ -30,13 +30,15 @@ RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoload
 
 # Copy seluruh kode aplikasi backend
 COPY . .
-RUN composer dump-autoload --optimize --no-dev
 
-# Siapkan entrypoint produksi (cache config/route/view & storage permissions)
+# Siapkan direktori writable, resources/views, & symlink storage
 COPY docker-entrypoint.sh /etc/entrypoint.d/99-gsu-init.sh
 RUN chmod +x /etc/entrypoint.d/99-gsu-init.sh \
-    && mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
-    && chown -R www-data:www-data storage bootstrap/cache
+    && mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache resources/views \
+    && composer dump-autoload --optimize --no-dev \
+    && ln -sfn /var/www/html/storage/app/public /var/www/html/public/storage \
+    && chown -R www-data:www-data storage bootstrap/cache public resources/views \
+    && chmod -R 775 storage bootstrap/cache
 
 ENV PHP_OPCACHE_ENABLE=1 \
     NGINX_WEBROOT=/var/www/html/public \
