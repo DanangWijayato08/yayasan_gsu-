@@ -14,15 +14,40 @@ const cards = computed(() => [
   { label: 'Belum Dibaca', value: dashboard.value?.messages_unread ?? 0, icon: 'fa-bell', color: '#DC2626' },
 ])
 
-onMounted(async () => {
+function formatMessageStatus(status) {
+  if (status === 'read') return 'Sudah Dibaca'
+  if (status === 'archived') return 'Diarsipkan'
+  return 'Belum Dibaca'
+}
+
+function formatDateTime(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return date.toLocaleString('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+async function loadDashboard() {
+  loading.value = true
+  error.value = ''
   try {
     dashboard.value = (await adminService.dashboard()).data
   } catch (err) {
-    error.value = 'Dashboard belum bisa dimuat.'
+    error.value = !err.response
+      ? 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
+      : 'Dashboard belum bisa dimuat. Silakan coba lagi.'
   } finally {
     loading.value = false
   }
-})
+}
+
+onMounted(loadDashboard)
 </script>
 
 <template>
@@ -40,6 +65,9 @@ onMounted(async () => {
     <div v-else-if="error" class="dash__alert-error">
       <i class="fa-solid fa-triangle-exclamation"></i>
       <span>{{ error }}</span>
+      <button type="button" class="dash__retry-btn" @click="loadDashboard">
+        <i class="fa-solid fa-rotate-right"></i> Muat Ulang
+      </button>
     </div>
 
     <!-- Content -->
@@ -108,13 +136,13 @@ onMounted(async () => {
                   :class="'dash__msg-status--' + (message.status || 'unread')"
                 >
                   <span class="status-dot"></span>
-                  {{ message.status === 'read' ? 'Sudah Dibaca' : 'Belum Dibaca' }}
+                  {{ formatMessageStatus(message.status) }}
                 </span>
               </div>
               <p class="dash__msg-body">{{ message.message }}</p>
               <div class="dash__msg-meta">
                 <span><i class="fa-regular fa-envelope"></i> {{ message.email }}</span>
-                <span v-if="message.created_at"><i class="fa-regular fa-clock"></i> {{ message.created_at }}</span>
+                <span v-if="message.created_at"><i class="fa-regular fa-clock"></i> {{ formatDateTime(message.created_at) }}</span>
               </div>
             </div>
           </li>
@@ -125,6 +153,38 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.dash__alert-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px 20px;
+  background: #FEF2F2;
+  border: 1px solid #FECACA;
+  color: #991B1B;
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.dash__retry-btn {
+  margin-left: auto;
+  border: 1px solid #FCA5A5;
+  background: #FFFFFF;
+  color: #991B1B;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dash__retry-btn:hover {
+  background: #FEE2E2;
+}
+
 .dash__cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

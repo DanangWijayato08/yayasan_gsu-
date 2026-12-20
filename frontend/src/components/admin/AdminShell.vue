@@ -23,7 +23,7 @@ defineProps({
 
 const nav = [
   { to: '/admin', icon: 'fa-chart-pie', label: 'Dashboard' },
-  { to: '/admin/homepage', icon: 'fa-layer-group', label: 'Homepage' },
+  { to: '/admin/homepage', icon: 'fa-layer-group', label: 'Beranda' },
   { to: '/admin/about', icon: 'fa-landmark', label: 'Tentang' },
   { to: '/admin/programs', icon: 'fa-hand-holding-heart', label: 'Program' },
   { to: '/admin/galleries', icon: 'fa-images', label: 'Galeri' },
@@ -49,13 +49,13 @@ async function logout() {
           <i v-else class="fa-solid fa-shield-halved"></i>
         </div>
         <div class="ashell__brand-text">
-          <strong>GSU CMS</strong>
+          <strong>Admin GSU</strong>
           <span>{{ siteName }}</span>
         </div>
       </router-link>
 
       <div class="ashell__section-label">Navigasi Utama</div>
-      <nav class="ashell__nav">
+      <nav class="ashell__nav" aria-label="Navigasi Admin">
         <router-link
           v-for="item in nav"
           :key="item.to"
@@ -74,9 +74,9 @@ async function logout() {
           <i class="fa-solid fa-arrow-up-right-from-square"></i>
           <span>Lihat Website</span>
         </router-link>
-        <button class="ashell__logout" @click="logout">
+        <button type="button" class="ashell__logout" @click="logout">
           <i class="fa-solid fa-right-from-bracket"></i>
-          <span>Keluar (Logout)</span>
+          <span>Keluar</span>
         </button>
       </div>
     </aside>
@@ -87,14 +87,14 @@ async function logout() {
           <i class="fa-solid fa-bars"></i>
         </button>
         <div class="ashell__header-info">
-          <span class="ashell__eyebrow"><i class="fa-solid fa-circle-check"></i> Panel Administrasi</span>
+          <span class="ashell__eyebrow"><i class="fa-solid fa-circle-check"></i> Panel Pengelola</span>
           <h1>{{ title }}</h1>
           <p v-if="subtitle" class="ashell__subtitle">{{ subtitle }}</p>
         </div>
         <div class="ashell__user">
           <div class="ashell__user-info">
             <span class="ashell__user-name">{{ authStore.user?.name || 'Administrator' }}</span>
-            <small class="ashell__user-role">Super Admin</small>
+            <small class="ashell__user-role">Admin Yayasan</small>
           </div>
           <div class="ashell__avatar">
             {{ (authStore.user?.name || 'A').charAt(0).toUpperCase() }}
@@ -142,9 +142,10 @@ async function logout() {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 10px 20px;
+  padding: 6px 10px 18px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .ashell__brand-icon {
@@ -188,17 +189,19 @@ async function logout() {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: rgba(255, 255, 255, 0.4);
-  margin: 20px 8px 10px;
+  color: rgba(255, 255, 255, 0.45);
+  margin: 16px 10px 8px;
+  flex-shrink: 0;
 }
 
 .ashell__nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding-right: 4px;
+  padding: 4px 4px 10px 0;
 }
 
 .ashell__nav::-webkit-scrollbar {
@@ -235,15 +238,21 @@ async function logout() {
   color: #FFFFFF;
 }
 
-/* Elegant high-trust active state: no yellow box */
+.ashell__link:focus-visible,
+.ashell__ghost:focus-visible,
+.ashell__logout:focus-visible {
+  outline: 2px solid #E5C378;
+  outline-offset: 2px;
+}
+
+/* Soft pill highlight in GSU green-gold theme */
 .ashell__link.router-link-active:not(.ashell__link--exact),
 .ashell__link--exact.router-link-exact-active {
-  background: rgba(255, 255, 255, 0.12);
+  background: linear-gradient(90deg, rgba(229, 195, 120, 0.2), rgba(15, 138, 95, 0.28));
   color: #FFFFFF;
   font-weight: 600;
-  border-left: 3.5px solid #E5C378;
-  border-radius: 0 9px 9px 0;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px rgba(229, 195, 120, 0.35);
 }
 
 .ashell__link.router-link-active:not(.ashell__link--exact) i,
@@ -258,12 +267,13 @@ async function logout() {
 }
 
 .ashell__foot {
-  margin-top: 16px;
-  padding-top: 16px;
+  margin-top: 12px;
+  padding-top: 14px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .ashell__ghost {

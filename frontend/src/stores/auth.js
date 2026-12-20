@@ -22,15 +22,20 @@ export const useAuthStore = defineStore('auth', () => {
       
       return true
     } catch (err) {
-      if (err.response?.data?.message) {
+      if (!err.response) {
+        error.value = 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.'
+      } else if (err.response.status === 429) {
+        error.value = 'Terlalu banyak percobaan masuk. Silakan tunggu 1 menit lalu coba lagi.'
+      } else if (err.response.status === 401) {
+        error.value = 'Email atau kata sandi salah.'
+      } else if (err.response.status === 403) {
+        error.value = err.response.data?.message || 'Akun ini tidak memiliki izin administrator.'
+      } else if (err.response.data?.errors) {
+        error.value = Object.values(err.response.data.errors).flat().join(', ')
+      } else if (err.response.data?.message) {
         error.value = err.response.data.message
-      } else if (err.response?.data?.errors) {
-        const errors = err.response.data.errors
-        error.value = Object.values(errors).flat().join(', ')
-      } else if (err.response?.status === 401) {
-        error.value = 'Email atau password salah'
       } else {
-        error.value = err.message || 'Login gagal. Cek koneksi API.'
+        error.value = 'Gagal masuk. Silakan coba lagi beberapa saat lagi.'
       }
       return false
     } finally {

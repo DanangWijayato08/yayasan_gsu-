@@ -5,10 +5,16 @@ import AdminShell from '@/components/admin/AdminShell.vue'
 import { adminService } from '@/services/adminService'
 import { uploadService } from '@/services/uploadService'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
+import { resolveGoogleMapsDirectUrl, resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
 
 const route = useRoute()
 const loading = ref(true)
 const saving = ref(false)
+const deleting = ref(false)
+const uploadingField = ref('')
+const busyMessageId = ref(null)
+const brokenImages = reactive({})
+const confirmDeleteTarget = ref(null)
 const error = ref('')
 const toast = ref('')
 const items = ref([])
@@ -21,36 +27,214 @@ const page = ref(1)
 const perPage = ref(10)
 const pagination = ref(null)
 const isSlugManuallyEdited = ref(false)
+const isSectionKeyManuallyEdited = ref(false)
+const advancedOpen = ref(false)
+const jsonErrors = reactive({})
 let searchTimer = null
+
+const DEFAULT_GSU_COLOR = '#0F8A5F'
 
 const categoryPresets = {
   programs: ['Sedekah Pangan', 'Pendidikan', 'Kesehatan', 'Wakaf', 'Kemanusiaan', 'Dakwah & Religi'],
   galleries: ['Penyaluran Bantuan', 'Santunan Yatim', 'Bakti Sosial', 'Tanggap Bencana', 'Pemberdayaan Umat'],
 }
 
+// Metadata RAMAH NON-TEKNIS untuk setiap field: placeholder konkret, helper text, lebar penuh, & batas karakter SEO
+const fieldMeta = {
+  // Beranda
+  section_key: {
+    placeholder: 'Contoh: hero-utama atau program-ramadan',
+    helper: 'Diisi otomatis dari judul (contoh: hero-utama, program-ramadan). Gunakan huruf kecil tanpa spasi.',
+  },
+  sort_order: {
+    placeholder: 'Contoh: 1',
+    helper: 'Angka lebih kecil tampil lebih atas (contoh: 1, 2, 3).',
+  },
+  title: {
+    placeholder: 'Contoh: Program Penyaluran Ramadan 2026',
+  },
+  subtitle: {
+    placeholder: 'Contoh: Berbagi Kebaikan Bersama Gerakan Sedekah Umat',
+  },
+  description: {
+    placeholder: 'Tuliskan penjelasan singkat yang mudah dipahami donatur...',
+  },
+  button_primary_text: {
+    placeholder: 'Contoh: Donasi Sekarang',
+  },
+  button_primary_link: {
+    placeholder: 'Contoh: /donasi atau https://wa.me/628...',
+    helper: 'Gunakan alamat halaman seperti /donasi atau tautan lengkap https://...',
+  },
+  button_secondary_text: {
+    placeholder: 'Contoh: Pelajari Program',
+  },
+  button_secondary_link: {
+    placeholder: 'Contoh: /program',
+  },
+  extra_data: {
+    placeholder: 'Contoh: { "donors": 15230, "funds_distributed": 850000000 }',
+    helper: 'Khusus pengaturan teknis tambahan (seperti angka statistik beranda). Biarkan {} jika tidak diperlukan.',
+  },
+  // Pengaturan Website
+  site_name: {
+    placeholder: 'Contoh: Yayasan Gerakan Sedekah Umat',
+    helper: 'Nama resmi yayasan yang tampil di menu atas dan bagian bawah website.',
+  },
+  logo: {
+    helper: 'Logo utama yayasan di pojok kiri atas (disarankan format PNG/WebP latar transparan).',
+    contain: true,
+  },
+  favicon: {
+    helper: 'Ikon kecil yang muncul di sebelah judul tab browser (disarankan rasio 1:1, format PNG/ICO/WebP).',
+    contain: true,
+  },
+  meta_title: {
+    placeholder: 'Contoh: Yayasan Gerakan Sedekah Umat — Lembaga Amal & Wakaf',
+    helper: 'Muncul di tab browser & hasil pencarian Google (ideal 50–60 karakter).',
+    wide: true,
+    charLimit: { min: 50, max: 60 },
+  },
+  meta_description: {
+    placeholder: 'Contoh: Salurkan sedekah, infaq, dan wakaf secara amanah dan transparan bersama Yayasan Gerakan Sedekah Umat di Sleman, Yogyakarta.',
+    helper: 'Ringkasan yayasan di bawah judul pada hasil pencarian Google (ideal 140–160 karakter).',
+    wide: true,
+    rows: 3,
+    charLimit: { min: 140, max: 160 },
+  },
+  meta_keywords: {
+    placeholder: 'Contoh: sedekah, wakaf, infaq, yayasan amal, GSU Yogyakarta',
+    helper: 'Pisahkan dengan koma, contoh: sedekah, wakaf, yayasan amal, GSU.',
+    wide: true,
+    rows: 2,
+  },
+  primary_color: {
+    placeholder: '#0F8A5F',
+    helper: 'Warna aksen utama identitas yayasan di website.',
+  },
+  // Tentang
+  vision: {
+    placeholder: 'Contoh: Menjadi gerakan sosial yang terpercaya dalam memberdayakan umat...',
+  },
+  legal_info: {
+    placeholder: 'Contoh: SK Kemenkumham RI No. AHU-0001234.AH.01.04 Tahun 2024',
+    helper: 'Nomor SK Kemenkumham atau akta pendirian yayasan untuk meningkatkan kepercayaan donatur.',
+  },
+  // Program & Galeri
+  slug: {
+    placeholder: 'Contoh: beasiswa-yatim-dhuafa',
+    helper: 'Alamat tautan halaman program (otomatis dibuat dari nama program).',
+  },
+  category: {
+    placeholder: 'Pilih saran kategori di bawah atau ketik kategori baru',
+  },
+  beneficiaries_count: {
+    placeholder: 'Contoh: 250',
+    helper: 'Perkiraan jumlah penerima manfaat dari program ini.',
+  },
+  target_amount: {
+    placeholder: 'Contoh: 50000000',
+    helper: 'Isi angka saja tanpa titik atau huruf Rp.',
+  },
+  collected_amount: {
+    placeholder: 'Contoh: 12500000',
+    helper: 'Total dana donasi yang sudah terkumpul saat ini.',
+  },
+  short_description: {
+    placeholder: 'Ringkasan 1–2 kalimat yang muncul di kartu daftar program...',
+    rows: 2,
+  },
+  activity_date: {
+    helper: 'Tanggal pelaksanaan kegiatan dokumentasi.',
+  },
+  // Donasi
+  bank_name: {
+    placeholder: 'Contoh: Bank Syariah Indonesia (BSI)',
+  },
+  bank_account_number: {
+    placeholder: 'Contoh: 7123456789',
+    helper: 'Nomor rekening resmi yayasan (donatur bisa menyalinnya dengan 1 klik).',
+  },
+  bank_account_holder: {
+    placeholder: 'Contoh: Yayasan Gerakan Sedekah Umat',
+  },
+  qris_image: {
+    helper: 'Unggah gambar kode QRIS resmi yayasan agar donatur dapat langsung memindai.',
+    contain: true,
+  },
+  whatsapp_number: {
+    placeholder: 'Contoh: 081234567890 atau 6281234567890',
+    helper: 'Nomor WhatsApp pengurus untuk menerima konfirmasi bukti transfer donatur.',
+  },
+  payment_instruction: {
+    placeholder: 'Contoh: Setelah transfer, silakan klik tombol Konfirmasi WhatsApp dan lampirkan bukti transfer.',
+    rows: 3,
+  },
+  // Kontak & Footer
+  address: {
+    placeholder: 'Contoh: Suronandan RT 3, Sendangrejo, Kec. Minggir, Kab. Sleman, DI Yogyakarta 55264',
+    rows: 3,
+  },
+  operational_hours: {
+    placeholder: 'Contoh: Senin – Jumat, 09.00 – 17.00 WIB',
+  },
+  phone: {
+    placeholder: 'Contoh: +62 812-3456-7890',
+  },
+  whatsapp: {
+    placeholder: 'Contoh: 081234567890 atau 6281234567890',
+    helper: 'Digunakan untuk tombol chat WhatsApp di halaman Kontak dan Footer.',
+  },
+  email: {
+    placeholder: 'Contoh: yayasansemat@gmail.com',
+  },
+  instagram_url: {
+    placeholder: 'Contoh: https://www.instagram.com/yayasan.gsu/',
+  },
+  tiktok_url: {
+    placeholder: 'Contoh: https://www.tiktok.com/@gerakansedekahumat',
+  },
+  facebook_url: {
+    placeholder: 'Contoh: https://www.facebook.com/yayasangsu',
+  },
+  youtube_url: {
+    placeholder: 'Contoh: https://www.youtube.com/@yayasangsu',
+  },
+  copyright_text: {
+    placeholder: 'Contoh: © 2026 Yayasan Gerakan Sedekah Umat. Semua hak dilindungi.',
+  },
+}
+
 const configs = {
   homepage: {
     title: 'Bagian Beranda',
-    subtitle: 'Kelola hero, statistik, CTA donasi, dan section beranda.',
+    singular: 'Bagian',
+    subtitle: 'Kelola tampilan utama beranda, teks ajakan donasi, dan gambar latar.',
     mode: 'homepage',
     fields: [
-      ['section_key', 'Section Key', 'text', null, true],
-      ['sort_order', 'Urutan Tampilan', 'number'],
       ['title', 'Judul Bagian', 'text'],
+      ['section_key', 'Kode Bagian (Identitas Unik)', 'text', null, true],
       ['subtitle', 'Subjudul Bagian', 'text'],
+      ['sort_order', 'Urutan Tampilan', 'number'],
       ['description', 'Deskripsi Bagian', 'textarea'],
-      ['image', 'Gambar Latar / Aksen', 'image', 'hero'],
+      ['image', 'Gambar Latar / Visual', 'image', 'hero'],
       ['button_primary_text', 'Teks Tombol Utama', 'text'],
-      ['button_primary_link', 'Link Tombol Utama', 'text'],
+      ['button_primary_link', 'Tautan Tombol Utama', 'text'],
       ['button_secondary_text', 'Teks Tombol Kedua', 'text'],
-      ['button_secondary_link', 'Link Tombol Kedua', 'text'],
-      ['extra_data', 'Data Ekstra (JSON)', 'json'],
+      ['button_secondary_link', 'Tautan Tombol Kedua', 'text'],
       ['is_active', 'Status Aktif', 'boolean'],
+      ['extra_data', 'Data Ekstra (JSON)', 'json'],
+    ],
+    sections: [
+      { title: '1. Konten Utama', icon: 'fa-heading', keys: ['title', 'section_key', 'subtitle', 'sort_order', 'description'] },
+      { title: '2. Media & Tombol Aksi', icon: 'fa-image', keys: ['image', 'button_primary_text', 'button_primary_link', 'button_secondary_text', 'button_secondary_link', 'is_active'] },
+      { title: 'Pengaturan Lanjutan (Opsional – Khusus Teknis)', icon: 'fa-code', keys: ['extra_data'], collapsible: true },
     ],
   },
   about: {
     title: 'Tentang Yayasan',
-    subtitle: 'Edit profil, visi, misi, nilai, legalitas, dan struktur pengurus.',
+    singular: 'Profil',
+    subtitle: 'Kelola profil singkat, visi, misi, nilai lembaga, legalitas, dan daftar pengurus.',
     mode: 'singleton',
     endpoint: 'about',
     fields: [
@@ -58,15 +242,20 @@ const configs = {
       ['description', 'Deskripsi Singkat', 'textarea'],
       ['vision', 'Visi Lembaga', 'textarea'],
       ['mission', 'Poin-Poin Misi Yayasan', 'list'],
-      ['values', 'Nilai Pokok Lembaga (Core Values)', 'tags'],
-      ['image', 'Gambar Profil', 'image', 'about'],
+      ['values', 'Nilai Pokok Lembaga', 'tags'],
+      ['image', 'Foto Profil Yayasan', 'image', 'about'],
       ['legal_info', 'Informasi Legalitas', 'textarea'],
       ['organization_structure', 'Struktur Pengurus & Organisasi', 'org'],
+    ],
+    sections: [
+      { title: '1. Profil, Visi & Misi', icon: 'fa-landmark', keys: ['title', 'description', 'vision', 'mission', 'values'] },
+      { title: '2. Foto, Legalitas & Kepengurusan', icon: 'fa-users', keys: ['image', 'legal_info', 'organization_structure'] },
     ],
   },
   programs: {
     title: 'Program',
-    subtitle: 'Tambah, edit, aktifkan, dan tandai program unggulan.',
+    singular: 'Program',
+    subtitle: 'Tambah, ubah, aktifkan, dan tandai program unggulan yayasan.',
     mode: 'collection',
     list: adminService.programs,
     create: adminService.createProgram,
@@ -74,22 +263,28 @@ const configs = {
     delete: adminService.deleteProgram,
     fields: [
       ['title', 'Nama Program', 'text', null, true],
-      ['slug', 'Slug URL (Otomatis)', 'text'],
+      ['slug', 'Tautan Halaman (Slug)', 'text'],
       ['category', 'Kategori Program', 'text', null, true],
-      ['beneficiaries_count', 'Penerima Manfaat (Jiwa)', 'number'],
+      ['sort_order', 'Urutan Tampilan', 'number'],
       ['target_amount', 'Target Dana (Rp)', 'number'],
       ['collected_amount', 'Dana Terkumpul (Rp)', 'number'],
+      ['beneficiaries_count', 'Penerima Manfaat (Jiwa)', 'number'],
       ['image', 'Gambar Utama Program', 'image', 'programs'],
-      ['short_description', 'Deskripsi Singkat', 'textarea'],
+      ['short_description', 'Ringkasan Singkat', 'textarea'],
       ['description', 'Deskripsi Lengkap Program', 'textarea', null, true],
       ['is_featured', 'Program Unggulan', 'boolean'],
       ['is_active', 'Status Aktif', 'boolean'],
-      ['sort_order', 'Urutan Tampilan', 'number'],
+    ],
+    sections: [
+      { title: '1. Informasi Dasar Program', icon: 'fa-hand-holding-heart', keys: ['title', 'slug', 'category', 'sort_order'] },
+      { title: '2. Target Dana & Dampak', icon: 'fa-coins', keys: ['target_amount', 'collected_amount', 'beneficiaries_count'] },
+      { title: '3. Media, Deskripsi & Publikasi', icon: 'fa-file-lines', keys: ['image', 'short_description', 'description', 'is_featured', 'is_active'] },
     ],
   },
   galleries: {
     title: 'Galeri',
-    subtitle: 'Kelola dokumentasi kegiatan dan status publikasi.',
+    singular: 'Foto Galeri',
+    subtitle: 'Kelola dokumentasi foto kegiatan lapangan dan status publikasinya.',
     mode: 'collection',
     list: adminService.galleries,
     create: adminService.createGallery,
@@ -101,37 +296,48 @@ const configs = {
       ['activity_date', 'Tanggal Kegiatan', 'date'],
       ['sort_order', 'Urutan Tampilan', 'number'],
       ['image', 'Foto Dokumentasi', 'image', 'galleries', true],
-      ['description', 'Keterangan Dokumentasi', 'textarea'],
+      ['description', 'Keterangan Kegiatan', 'textarea'],
       ['is_active', 'Status Publikasi', 'boolean'],
+    ],
+    sections: [
+      { title: '1. Informasi Kegiatan', icon: 'fa-calendar-days', keys: ['title', 'category', 'activity_date', 'sort_order'] },
+      { title: '2. Foto & Keterangan', icon: 'fa-images', keys: ['image', 'description', 'is_active'] },
     ],
   },
   donation: {
     title: 'Pengaturan Donasi',
-    subtitle: 'Kelola rekening, QRIS, instruksi pembayaran, dan WhatsApp konfirmasi.',
+    singular: 'Pengaturan',
+    subtitle: 'Kelola judul kampanye, progres dana, rekening bank, QRIS, dan WhatsApp konfirmasi.',
     mode: 'singleton',
     endpoint: 'donation-settings',
     fields: [
-      ['title', 'Judul', 'text'],
-      ['description', 'Deskripsi', 'textarea'],
+      ['title', 'Judul Kampanye Donasi', 'text'],
+      ['description', 'Deskripsi Ajakan Donasi', 'textarea'],
       ['collected_amount', 'Dana Terkumpul (Rp)', 'number'],
       ['target_amount', 'Target Dana (Rp)', 'number'],
+      ['suggested_amounts', 'Pilihan Nominal Donasi Cepat', 'amounts'],
       ['bank_name', 'Nama Bank', 'text'],
       ['bank_account_number', 'Nomor Rekening', 'text'],
-      ['bank_account_holder', 'Pemilik Rekening', 'text'],
-      ['qris_image', 'Gambar QRIS', 'image', 'qris'],
-      ['whatsapp_number', 'WhatsApp Konfirmasi', 'text'],
-      ['payment_instruction', 'Instruksi Pembayaran', 'textarea'],
-      ['suggested_amounts', 'Pilihan Nominal Donasi Cepat', 'amounts'],
+      ['bank_account_holder', 'Nama Pemilik Rekening', 'text'],
+      ['qris_image', 'Gambar Kode QRIS', 'image', 'qris'],
+      ['whatsapp_number', 'Nomor WhatsApp Konfirmasi', 'text'],
+      ['payment_instruction', 'Petunjuk Pembayaran', 'textarea'],
+    ],
+    sections: [
+      { title: '1. Kampanye & Progres Dana', icon: 'fa-chart-line', keys: ['title', 'description', 'collected_amount', 'target_amount', 'suggested_amounts'] },
+      { title: '2. Rekening Bank, QRIS & Konfirmasi', icon: 'fa-building-columns', keys: ['bank_name', 'bank_account_number', 'bank_account_holder', 'qris_image', 'whatsapp_number', 'payment_instruction'] },
     ],
   },
   messages: {
     title: 'Pesan Kontak',
-    subtitle: 'Baca, filter, arsipkan, dan hapus pesan dari pengunjung.',
+    singular: 'Pesan',
+    subtitle: 'Baca, saring, arsipkan, dan hapus pesan masuk dari pengunjung website.',
     mode: 'messages',
   },
   contact: {
     title: 'Pengaturan Kontak',
-    subtitle: 'Kelola alamat, email, WhatsApp, sosial media, maps, dan jam operasional.',
+    singular: 'Kontak',
+    subtitle: 'Kelola alamat kantor, jam layanan, nomor telepon, WhatsApp, media sosial, dan peta lokasi.',
     mode: 'singleton',
     endpoint: 'contact-settings',
     fields: [
@@ -139,40 +345,55 @@ const configs = {
       ['operational_hours', 'Jam Operasional', 'text'],
       ['phone', 'Nomor Telepon', 'text'],
       ['whatsapp', 'Nomor WhatsApp', 'text'],
-      ['email', 'Alamat Email', 'email'],
-      ['facebook_url', 'Facebook URL', 'url'],
-      ['instagram_url', 'Instagram URL', 'url'],
-      ['youtube_url', 'YouTube URL', 'url'],
-      ['tiktok_url', 'TikTok URL', 'url'],
+      ['email', 'Alamat Email Resmi', 'email'],
+      ['instagram_url', 'Tautan Instagram', 'url'],
+      ['tiktok_url', 'Tautan TikTok', 'url'],
+      ['facebook_url', 'Tautan Facebook', 'url'],
+      ['youtube_url', 'Tautan YouTube', 'url'],
       ['google_maps_embed', 'Lokasi Peta Google Maps', 'map'],
+    ],
+    sections: [
+      { title: '1. Informasi Kantor & Layanan', icon: 'fa-location-dot', keys: ['address', 'operational_hours', 'phone', 'whatsapp', 'email'] },
+      { title: '2. Media Sosial & Peta Lokasi', icon: 'fa-share-nodes', keys: ['instagram_url', 'tiktok_url', 'facebook_url', 'youtube_url', 'google_maps_embed'] },
     ],
   },
   site: {
     title: 'Pengaturan Website',
-    subtitle: 'Kelola nama website, logo, favicon, SEO, warna, dan maintenance.',
+    singular: 'Pengaturan',
+    subtitle: 'Kelola identitas website, logo, ikon tab browser, tampilan di Google, warna tema, dan mode pemeliharaan.',
     mode: 'singleton',
     endpoint: 'site-settings',
     fields: [
       ['site_name', 'Nama Website', 'text'],
-      ['logo', 'Logo', 'image', 'logos'],
-      ['favicon', 'Favicon', 'image', 'logos'],
-      ['meta_title', 'Meta Title', 'text'],
-      ['meta_description', 'Meta Description', 'textarea'],
-      ['meta_keywords', 'Meta Keywords', 'textarea'],
       ['primary_color', 'Warna Utama', 'color'],
-      ['maintenance_mode', 'Maintenance Mode', 'boolean'],
+      ['logo', 'Logo Yayasan', 'image', 'logos'],
+      ['favicon', 'Ikon Tab Browser (Favicon)', 'image', 'logos'],
+      ['meta_title', 'Judul Website di Google', 'text'],
+      ['meta_description', 'Deskripsi Singkat di Google', 'textarea'],
+      ['meta_keywords', 'Kata Kunci Pencarian (Opsional)', 'textarea'],
+      ['maintenance_mode', 'Mode Pemeliharaan (Maintenance)', 'boolean'],
+    ],
+    sections: [
+      { title: '1. Identitas & Tampilan', icon: 'fa-palette', keys: ['site_name', 'primary_color', 'logo', 'favicon'] },
+      { title: '2. Optimasi Pencarian Google (SEO)', icon: 'fa-magnifying-glass', keys: ['meta_title', 'meta_description', 'meta_keywords'] },
+      { title: '3. Status Website', icon: 'fa-shield-halved', keys: ['maintenance_mode'] },
     ],
   },
   footer: {
-    title: 'Footer',
-    subtitle: 'Kelola deskripsi, copyright, quick links, dan social links.',
+    title: 'Pengaturan Footer',
+    singular: 'Footer',
+    subtitle: 'Kelola deskripsi singkat, teks hak cipta, tautan cepat, dan tautan media sosial di bagian bawah website.',
     mode: 'singleton',
     endpoint: 'footer-settings',
     fields: [
-      ['description', 'Deskripsi Footer', 'textarea'],
+      ['description', 'Deskripsi Singkat di Footer', 'textarea'],
       ['copyright_text', 'Teks Hak Cipta', 'text'],
-      ['quick_links', 'Tautan Cepat (Quick Links)', 'links'],
-      ['social_links', 'Tautan Media Sosial', 'links'],
+      ['quick_links', 'Tautan Cepat', 'links'],
+      ['social_links', 'Tautan Media Sosial Tambahan', 'links'],
+    ],
+    sections: [
+      { title: '1. Informasi Bagian Bawah Website', icon: 'fa-align-left', keys: ['description', 'copyright_text'] },
+      { title: '2. Daftar Tautan', icon: 'fa-link', keys: ['quick_links', 'social_links'] },
     ],
   },
 }
@@ -180,6 +401,71 @@ const configs = {
 const config = computed(() => configs[route.meta.cms] || configs.site)
 const titleField = computed(() => (config.value.mode === 'homepage' ? 'title' : config.value.fields?.[0]?.[0] || 'title'))
 const isListMode = computed(() => ['homepage', 'collection'].includes(config.value.mode))
+const submitButtonLabel = computed(() => {
+  if (editingId.value || config.value.mode === 'singleton') {
+    return 'Simpan Perubahan'
+  }
+  return `Simpan ${config.value.singular || config.value.title} Baru`
+})
+
+const groupedSections = computed(() => {
+  const fieldsByKey = Object.fromEntries((config.value.fields || []).map((f) => [f[0], f]))
+  if (Array.isArray(config.value.sections) && config.value.sections.length) {
+    return config.value.sections
+      .map((sec) => ({
+        ...sec,
+        fields: sec.keys.map((k) => fieldsByKey[k]).filter(Boolean),
+      }))
+      .filter((sec) => sec.fields.length > 0)
+  }
+  return [{ title: '', icon: '', collapsible: false, fields: config.value.fields || [] }]
+})
+
+const hasJsonError = computed(() => Object.values(jsonErrors).some(Boolean))
+
+function getFieldMeta(key) {
+  return fieldMeta[key] || {}
+}
+
+function getPlaceholder(field) {
+  const meta = getFieldMeta(field[0])
+  if (meta.placeholder) return meta.placeholder
+  return `Masukkan ${field[1].toLowerCase()}...`
+}
+
+function isFieldWide(field) {
+  const [key, , type] = field
+  if (getFieldMeta(key).wide) return true
+  return ['textarea', 'json', 'image', 'map', 'list', 'tags', 'amounts', 'links', 'org', 'boolean'].includes(type)
+}
+
+function getCharCountStatus(key) {
+  const limit = getFieldMeta(key).charLimit
+  if (!limit) return null
+  const len = String(form[key] || '').trim().length
+  if (len === 0) return { len, state: 'neutral', text: `${len} karakter (ideal ${limit.min}–${limit.max})` }
+  if (len >= limit.min && len <= limit.max) return { len, state: 'good', text: `${len} karakter · Ideal` }
+  if (len > limit.max) return { len, state: 'warn', text: `${len} karakter · Terlalu panjang (ideal ${limit.min}–${limit.max})` }
+  return { len, state: 'info', text: `${len} karakter (ideal ${limit.min}–${limit.max})` }
+}
+
+function validateJsonField(key) {
+  const raw = String(form[key] ?? '').trim()
+  if (!raw) {
+    jsonErrors[key] = ''
+    return
+  }
+  try {
+    JSON.parse(raw)
+    jsonErrors[key] = ''
+  } catch {
+    jsonErrors[key] = 'Format JSON belum valid. Pastikan tanda kutip ganda ("), tanda kurung kurawal ({}), dan koma sudah sesuai.'
+  }
+}
+
+function resetPrimaryColor(key) {
+  form[key] = DEFAULT_GSU_COLOR
+}
 const filteredMessages = computed(() => {
   if (pagination.value) return items.value
   const q = search.value.toLowerCase()
@@ -194,6 +480,8 @@ const newTagInput = reactive({})
 
 function normalizeForForm(data = {}) {
   Object.keys(form).forEach((key) => delete form[key])
+  Object.keys(jsonErrors).forEach((key) => delete jsonErrors[key])
+  Object.keys(brokenImages).forEach((key) => delete brokenImages[key])
   for (const field of config.value.fields || []) {
     const key = field[0]
     const type = field[2]
@@ -287,16 +575,25 @@ function payload() {
   return data
 }
 
-// Auto-Slug & Field Event Helpers
+// Auto-Slug & Auto Section Key Helpers
 function handleTitleInput(field, val) {
   form[field[0]] = val
-  if (!editingId.value && field[0] === 'title' && 'slug' in form && !isSlugManuallyEdited.value) {
-    form.slug = generateSlug(val)
+  if (!editingId.value && field[0] === 'title') {
+    if ('slug' in form && !isSlugManuallyEdited.value) {
+      form.slug = generateSlug(val)
+    }
+    if ('section_key' in form && !isSectionKeyManuallyEdited.value) {
+      form.section_key = generateSlug(val)
+    }
   }
 }
 
 function onSlugManualEdit() {
   isSlugManuallyEdited.value = true
+}
+
+function onSectionKeyManualEdit() {
+  isSectionKeyManuallyEdited.value = true
 }
 
 function generateSlug(text = '') {
@@ -312,15 +609,15 @@ function getBooleanTitle(field) {
   const [key, label] = field
   if (key === 'is_featured') return 'Tandai sebagai Program Unggulan'
   if (key === 'is_active') return 'Status Publikasi (Aktif di Website)'
-  if (key === 'maintenance_mode') return 'Mode Pemeliharaan (Maintenance Mode)'
+  if (key === 'maintenance_mode') return 'Mode Pemeliharaan (Maintenance)'
   return label
 }
 
 function getBooleanDesc(field) {
   const [key] = field
-  if (key === 'is_featured') return 'Program diprioritaskan tampil pada bagian sorotan utama di halaman depan.'
-  if (key === 'is_active') return 'Jika aktif, data langsung dapat diakses oleh masyarakat di website.'
-  if (key === 'maintenance_mode') return 'Pengunjung akan diarahkan ke layar perbaikan saat mode ini aktif.'
+  if (key === 'is_featured') return 'Program diprioritaskan tampil pada sorotan utama di halaman depan.'
+  if (key === 'is_active') return 'Jika aktif, konten langsung tampil dan dapat diakses pengunjung di website.'
+  if (key === 'maintenance_mode') return 'Jika diaktifkan, pengunjung publik sementara tidak dapat mengakses website.'
   return `Aktifkan atau nonaktifkan pengaturan ${field[1].toLowerCase()}.`
 }
 
@@ -397,6 +694,43 @@ function removeOrg(key, index) {
   }
 }
 
+function extractApiError(err, fallbackMessage) {
+  if (!err?.response) {
+    return err?.message && !err.message.toLowerCase().includes('network error')
+      ? err.message
+      : 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda lalu coba lagi.'
+  }
+
+  const status = err.response.status
+  const data = err.response.data
+
+  if (status === 401) return 'Sesi login Anda telah berakhir. Silakan masuk kembali.'
+  if (status === 403) return 'Anda tidak memiliki izin untuk melakukan tindakan ini.'
+  if (status === 429) return 'Terlalu banyak permintaan. Mohon tunggu sebentar lalu coba lagi.'
+  if (status >= 500) return 'Terjadi kendala pada server. Silakan coba beberapa saat lagi.'
+
+  if (status === 422 && data?.errors && typeof data.errors === 'object') {
+    const firstKey = Object.keys(data.errors)[0]
+    const firstMsg = Array.isArray(data.errors[firstKey]) ? data.errors[firstKey][0] : data.errors[firstKey]
+    if (firstKey === 'google_maps_embed') {
+      return 'Tautan peta harus berasal dari fitur "Sematkan Peta" Google Maps (berawalan https://www.google.com/maps/embed).'
+    }
+    if (firstKey === 'email') {
+      return 'Format alamat email tidak valid.'
+    }
+    if (firstMsg) return String(firstMsg)
+  }
+
+  return data?.message || fallbackMessage
+}
+
+function showToast(message, duration = 2800) {
+  toast.value = message
+  setTimeout(() => {
+    if (toast.value === message) toast.value = ''
+  }, duration)
+}
+
 async function load() {
   loading.value = true
   error.value = ''
@@ -406,7 +740,7 @@ async function load() {
     } else if (config.value.mode === 'homepage') {
       items.value = (await adminService.homepageSections()).data || []
       if (!editingId.value) {
-        startNew()
+        startNew(false)
       }
     } else if (config.value.mode === 'messages') {
       const response = await adminService.messages(queryParams())
@@ -415,11 +749,11 @@ async function load() {
       const response = await config.value.list(queryParams())
       applyPage(response.data)
       if (!editingId.value) {
-        startNew()
+        startNew(false)
       }
     }
   } catch (err) {
-    error.value = err.response?.data?.message || 'Data belum bisa dimuat.'
+    error.value = extractApiError(err, 'Data belum bisa dimuat.')
   } finally {
     loading.value = false
   }
@@ -430,7 +764,8 @@ function reloadRoute() {
   pagination.value = null
   items.value = []
   editingId.value = null
-  startNew()
+  confirmDeleteTarget.value = null
+  startNew(false)
   load()
 }
 
@@ -471,33 +806,38 @@ function debouncedLoad() {
   }, 350)
 }
 
-function startNew() {
+function startNew(showFeedback = true) {
   editingId.value = null
   isSlugManuallyEdited.value = false
+  isSectionKeyManuallyEdited.value = false
+  advancedOpen.value = false
   normalizeForForm({})
   error.value = ''
-  toast.value = `Formulir tambah ${config.value.title.toLowerCase()} baru siap diisi.`
-  setTimeout(() => {
-    if (toast.value.startsWith('Formulir tambah')) toast.value = ''
-  }, 2200)
+  if (showFeedback) {
+    showToast(`Formulir tambah ${config.value.title.toLowerCase()} baru siap diisi.`, 2200)
+  }
 
-  nextTick(() => {
-    const formEl = document.querySelector('.panel.form')
-    if (formEl) {
-      if (window.innerWidth < 980) {
-        formEl.scrollIntoView({ behavior: 'smooth' })
+  if (showFeedback) {
+    nextTick(() => {
+      const formEl = document.querySelector('.panel.form')
+      if (formEl) {
+        if (window.innerWidth < 980) {
+          formEl.scrollIntoView({ behavior: 'smooth' })
+        }
+        const firstInput = formEl.querySelector('input:not([type="checkbox"]):not([type="hidden"]), textarea')
+        if (firstInput) {
+          firstInput.focus()
+        }
       }
-      const firstInput = formEl.querySelector('input:not([type="checkbox"]):not([type="hidden"]), textarea')
-      if (firstInput) {
-        firstInput.focus()
-      }
-    }
-  })
+    })
+  }
 }
 
 function edit(item) {
   editingId.value = item.id
   isSlugManuallyEdited.value = true
+  isSectionKeyManuallyEdited.value = true
+  advancedOpen.value = false
   normalizeForForm(item)
   error.value = ''
 
@@ -546,7 +886,7 @@ async function save() {
       savedItem = res?.data
     }
 
-    toast.value = prevEditingId ? 'Perubahan berhasil disimpan.' : 'Data baru berhasil ditambahkan!'
+    showToast(prevEditingId ? 'Perubahan berhasil disimpan.' : 'Data baru berhasil ditambahkan!')
     await load()
 
     if (savedItem?.id) {
@@ -561,7 +901,7 @@ async function save() {
       }
     }
   } catch (err) {
-    error.value = err.response?.data?.message || err.message || 'Data belum berhasil disimpan.'
+    error.value = extractApiError(err, 'Data belum berhasil disimpan.')
     nextTick(() => {
       const alertEl = document.querySelector('.form-alert')
       if (alertEl) {
@@ -570,63 +910,100 @@ async function save() {
     })
   } finally {
     saving.value = false
-    setTimeout(() => {
-      if (toast.value === 'Perubahan berhasil disimpan.' || toast.value === 'Data baru berhasil ditambahkan!') {
-        toast.value = ''
-      }
-    }, 2800)
   }
 }
 
-async function destroy(item) {
-  if (!confirm(`Hapus "${item[titleField.value] || item.name || 'data'}"?`)) return
+function requestDelete(item) {
+  if (!item || deleting.value) return
+  confirmDeleteTarget.value = item
+}
+
+function cancelDelete() {
+  if (deleting.value) return
+  confirmDeleteTarget.value = null
+}
+
+async function confirmDestroy() {
+  const item = confirmDeleteTarget.value
+  if (!item || deleting.value) return
+  deleting.value = true
+  error.value = ''
   try {
     if (config.value.mode === 'homepage') await adminService.deleteHomepageSection(item.id)
     else if (config.value.mode === 'messages') await adminService.deleteMessage(item.id)
     else await config.value.delete(item.id)
-    toast.value = 'Data berhasil dihapus.'
+
+    const deletedWasEditing = editingId.value === item.id
+    confirmDeleteTarget.value = null
+    if (deletedWasEditing) {
+      editingId.value = null
+    }
+    showToast('Data berhasil dihapus.')
     await load()
+    if (deletedWasEditing) {
+      startNew(false)
+    }
   } catch (err) {
-    error.value = err.response?.data?.message || 'Data belum berhasil dihapus.'
+    confirmDeleteTarget.value = null
+    error.value = extractApiError(err, 'Data belum berhasil dihapus.')
+  } finally {
+    deleting.value = false
   }
 }
 
 async function updateMessage(item, status) {
-  await adminService.updateMessage(item.id, { status })
-  await load()
+  if (busyMessageId.value) return
+  busyMessageId.value = item.id
+  error.value = ''
+  try {
+    await adminService.updateMessage(item.id, { status })
+    showToast(status === 'archived' ? 'Pesan dipindahkan ke arsip.' : 'Pesan ditandai sudah dibaca.')
+    await load()
+  } catch (err) {
+    error.value = extractApiError(err, 'Status pesan belum berhasil diperbarui.')
+  } finally {
+    busyMessageId.value = null
+  }
 }
 
 async function upload(event, field) {
-  const file = event.target.files?.[0]
+  const inputEl = event.target
+  const file = inputEl.files?.[0]
   if (!file) return
-  saving.value = true
+
+  const allowedTypes = ['image/jpeg', 'image/png', 'image/webp']
+  const maxBytes = 5 * 1024 * 1024
+
+  if (!allowedTypes.includes(file.type)) {
+    error.value = 'Format berkas tidak didukung. Gunakan gambar berformat JPG, PNG, atau WebP.'
+    inputEl.value = ''
+    return
+  }
+
+  if (file.size > maxBytes) {
+    error.value = 'Ukuran gambar melebihi batas 5 MB. Silakan pilih gambar yang lebih ringan.'
+    inputEl.value = ''
+    return
+  }
+
+  uploadingField.value = field[0]
+  error.value = ''
   try {
     const response = await uploadService.image(file, field[3] || 'uploads')
     form[field[0]] = response.data.url
+    brokenImages[field[0]] = false
     imagePreview.value = response.data.url
+    showToast('Gambar berhasil diunggah.')
   } catch (err) {
-    error.value = err.response?.data?.message || 'Upload gambar gagal.'
+    error.value = extractApiError(err, 'Unggah gambar gagal. Silakan coba lagi.')
   } finally {
-    saving.value = false
+    uploadingField.value = ''
+    inputEl.value = ''
   }
 }
 
 function resolveMapPreview(val) {
-  if (!val) return ''
-  let clean = val.trim()
-  const iframeMatch = clean.match(/src=["']([^"']+)["']/i)
-  if (iframeMatch) clean = iframeMatch[1]
-  if (clean.includes('/maps/embed') || clean.includes('output=embed')) return clean
-  if (clean.includes('/maps/place/')) {
-    const pm = clean.match(/\/maps\/place\/([^/@]+)/i)
-    if (pm) return `https://maps.google.com/maps?q=${pm[1]}&output=embed`
-  }
-  const cm = clean.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
-  if (cm) return `https://maps.google.com/maps?q=${cm[1]},${cm[2]}&output=embed`
-  if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-    return `https://maps.google.com/maps?q=${encodeURIComponent(clean)}&output=embed`
-  }
-  return clean
+  return resolveGoogleMapsEmbedUrl(val)
 }
 
 function handleMapInput(event) {
@@ -638,18 +1015,7 @@ function handleMapInput(event) {
 }
 
 function resolveMapExternalLink(val) {
-  if (!val) return 'https://www.google.com/maps'
-  let clean = val.trim()
-  const iframeMatch = clean.match(/src=["']([^"']+)["']/i)
-  if (iframeMatch) clean = iframeMatch[1]
-  if (clean.includes('maps.app.goo.gl') || clean.includes('/maps/place')) {
-    return clean
-  }
-  const qMatch = clean.match(/[?&]q=([^&]+)/)
-  if (qMatch) {
-    return `https://www.google.com/maps/search/?api=1&query=${qMatch[1]}`
-  }
-  return clean
+  return resolveGoogleMapsDirectUrl(val, form.address || '')
 }
 
 watch(() => route.meta.cms, reloadRoute)
@@ -704,6 +1070,17 @@ onMounted(load)
       </section>
 
       <section class="panel">
+        <div v-if="error" class="form-alert form-alert--error">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <div class="form-alert__body">
+            <strong>Perhatian:</strong>
+            <span>{{ error }}</span>
+          </div>
+          <button type="button" class="form-alert__close" @click="error = ''" title="Tutup peringatan">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
         <p v-if="!filteredMessages.length" class="state">Belum ada pesan sesuai filter.</p>
         <article v-for="message in filteredMessages" :key="message.id" class="message">
           <div class="message__content">
@@ -718,9 +1095,31 @@ onMounted(load)
             <p>{{ message.message }}</p>
           </div>
           <div class="message__actions">
-            <button class="btn-sm" @click="updateMessage(message, 'read')">Baca</button>
-            <button class="btn-sm btn-ghost" @click="updateMessage(message, 'archived')">Arsip</button>
-            <button class="btn-sm btn-danger" @click="destroy(message)">Hapus</button>
+            <button
+              type="button"
+              class="btn-sm"
+              :disabled="busyMessageId === message.id || message.status === 'read'"
+              @click="updateMessage(message, 'read')"
+            >
+              <i v-if="busyMessageId === message.id" class="fa-solid fa-spinner fa-spin"></i>
+              <span>Tandai Dibaca</span>
+            </button>
+            <button
+              type="button"
+              class="btn-sm btn-ghost"
+              :disabled="busyMessageId === message.id || message.status === 'archived'"
+              @click="updateMessage(message, 'archived')"
+            >
+              Arsipkan
+            </button>
+            <button
+              type="button"
+              class="btn-sm btn-danger"
+              :disabled="busyMessageId === message.id || deleting"
+              @click="requestDelete(message)"
+            >
+              Hapus
+            </button>
           </div>
         </article>
 
@@ -759,25 +1158,21 @@ onMounted(load)
 
       <section :class="['cms-grid', { 'cms-grid--singleton': config.mode === 'singleton' }]">
         <aside v-if="config.mode !== 'singleton'" class="panel list">
-          <div class="panel-head">
+          <div class="panel-head panel-head--list">
             <div>
               <h2>Daftar {{ config.title }}</h2>
-              <small class="panel-subtitle">{{ items.length }} data terdaftar</small>
+              <small class="panel-subtitle">{{ items.length }} data tersimpan · Klik untuk ubah</small>
             </div>
             <button
               type="button"
               class="btn-primary btn-add-new"
               :class="{ 'btn-add-new--active': !editingId }"
-              title="Buat data baru"
+              title="Kosongkan formulir untuk menambah data baru"
               @click="startNew"
             >
-              <i class="fa-solid fa-plus"></i> Tambah Baru
+              <i class="fa-solid fa-plus"></i>
+              <span>Tambah Baru</span>
             </button>
-          </div>
-
-          <div v-if="!editingId" class="list-status-pill">
-            <span class="pulse-dot"></span>
-            <span>Mode Tambah Baru Sedang Aktif</span>
           </div>
 
           <p v-if="!items.length" class="state">Belum ada data {{ config.title.toLowerCase() }}.</p>
@@ -792,6 +1187,9 @@ onMounted(load)
             >
               <div v-if="item.image" class="list-card__thumb">
                 <img :src="item.image" alt="" />
+              </div>
+              <div v-else class="list-card__thumb list-card__thumb--placeholder" aria-hidden="true">
+                <i class="fa-regular fa-image"></i>
               </div>
               <div class="list-card__body">
                 <div class="list-card__head">
@@ -809,6 +1207,9 @@ onMounted(load)
                   </span>
                 </div>
               </div>
+              <span class="list-card__action-icon" aria-hidden="true">
+                <i :class="editingId === item.id ? 'fa-solid fa-pen-to-square' : 'fa-solid fa-chevron-right'"></i>
+              </span>
             </button>
           </div>
 
@@ -839,13 +1240,13 @@ onMounted(load)
           <div class="panel-head">
             <div>
               <div class="form-title-row">
-                <h2>{{ editingId ? 'Edit ' + config.title : config.mode === 'singleton' ? config.title : 'Tambah ' + config.title + ' Baru' }}</h2>
+                <h2>{{ editingId ? 'Ubah ' + config.title : config.mode === 'singleton' ? config.title : 'Tambah ' + (config.singular || config.title) + ' Baru' }}</h2>
                 <span v-if="config.mode !== 'singleton'" class="mode-badge" :class="editingId ? 'mode-badge--edit' : 'mode-badge--create'">
-                  {{ editingId ? 'Mode Edit Data' : 'Mode Tambah Baru' }}
+                  {{ editingId ? 'Sedang Mengubah' : 'Mode Tambah Baru' }}
                 </span>
               </div>
               <small class="panel-subtitle">
-                {{ editingId ? `Perbarui informasi ${config.title.toLowerCase()} dan simpan perubahan` : `Isi formulir dengan lengkap untuk menambahkan ${config.title.toLowerCase()} baru` }}
+                {{ editingId ? `Perbarui informasi ${config.title.toLowerCase()} lalu klik Simpan Perubahan.` : config.mode === 'singleton' ? 'Ubah pengaturan di bawah lalu klik Simpan Perubahan.' : `Lengkapi formulir di bawah lalu klik ${submitButtonLabel}.` }}
               </small>
             </div>
             <div class="panel-head__actions">
@@ -854,446 +1255,582 @@ onMounted(load)
                 type="button"
                 class="btn-sm btn-ghost"
                 @click="startNew"
-                title="Batal edit dan beralih ke form data baru"
+                title="Batal ubah dan beralih ke form tambah baru"
               >
-                <i class="fa-solid fa-plus"></i> Buat Baru
+                <i class="fa-solid fa-plus"></i> Tambah Baru
               </button>
-              <button type="submit" :disabled="saving" class="btn-primary">
+              <button type="submit" :disabled="saving || hasJsonError" class="btn-primary">
                 <span v-if="!saving">
-                  <i :class="editingId || config.mode === 'singleton' ? 'fa-solid fa-floppy-disk' : 'fa-solid fa-plus'"></i>
-                  {{ editingId || config.mode === 'singleton' ? 'Simpan Perubahan' : 'Tambah ' + config.title + ' Baru' }}
+                  <i class="fa-solid fa-floppy-disk"></i>
+                  {{ submitButtonLabel }}
                 </span>
                 <span v-else><i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...</span>
               </button>
             </div>
           </div>
 
-          <div class="fields">
-            <div
-              v-for="field in config.fields"
-              :key="field[0]"
-              class="field-group"
-              :class="{ 'field-group--wide': ['textarea', 'json', 'image', 'map', 'list', 'tags', 'amounts', 'links', 'org'].includes(field[2]) }"
+          <div class="form-sections">
+            <section
+              v-for="(section, sIdx) in groupedSections"
+              :key="section.title || sIdx"
+              class="form-section"
+              :class="{ 'form-section--collapsible': section.collapsible }"
             >
-              <div class="field-header">
-                <span class="field-label">
-                  {{ field[1] }}
-                  <span v-if="field[4]" class="required-star" title="Wajib diisi">*</span>
+              <!-- Collapsible Accordion Header (e.g. Pengaturan Lanjutan JSON) -->
+              <button
+                v-if="section.collapsible"
+                type="button"
+                class="accordion-trigger"
+                :aria-expanded="advancedOpen"
+                @click="advancedOpen = !advancedOpen"
+              >
+                <span class="accordion-trigger__left">
+                  <i :class="'fa-solid ' + (section.icon || 'fa-sliders')"></i>
+                  <span>{{ section.title }}</span>
+                  <span v-if="hasJsonError" class="accordion-error-dot">Format Salah</span>
                 </span>
-                <span v-if="field[2] === 'list'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Poin</span>
-                <span v-else-if="field[2] === 'tags'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Nilai</span>
-                <span v-else-if="field[2] === 'amounts'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Pilihan</span>
-                <span v-else-if="field[2] === 'links'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Tautan</span>
-                <span v-else-if="field[2] === 'org'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Pengurus</span>
-                <span v-else-if="field[2] === 'json'" class="field-badge-json">Format JSON</span>
+                <i class="fa-solid" :class="advancedOpen ? 'fa-chevron-up' : 'fa-chevron-down'"></i>
+              </button>
+
+              <!-- Standard Section Sub-header -->
+              <div v-else-if="section.title" class="form-section__head">
+                <i v-if="section.icon" :class="'fa-solid ' + section.icon"></i>
+                <h3>{{ section.title }}</h3>
               </div>
 
-              <!-- 1. List of Items (e.g. Mission Points) -->
-              <div v-if="field[2] === 'list'" class="field-list-card">
-                <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
-                  <i class="fa-solid fa-list-check"></i> Belum ada poin. Klik tombol di bawah untuk menambah poin baru.
-                </div>
+              <div v-show="!section.collapsible || advancedOpen" class="fields">
                 <div
-                  v-for="(item, idx) in form[field[0]]"
-                  :key="idx"
-                  class="field-list-row"
+                  v-for="field in section.fields"
+                  :key="field[0]"
+                  class="field-group"
+                  :class="{ 'field-group--wide': isFieldWide(field) }"
                 >
-                  <span class="field-list-num">{{ idx + 1 }}</span>
-                  <input
-                    v-model="form[field[0]][idx]"
-                    type="text"
-                    class="field-list-input"
-                    :placeholder="`Tulis ${field[1].toLowerCase()} #${idx + 1}...`"
-                  />
-                  <button
-                    type="button"
-                    class="btn-remove-row"
-                    title="Hapus poin ini"
-                    @click="removeListItem(field[0], idx)"
-                  >
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  class="btn-add-dashed"
-                  @click="addListItem(field[0])"
-                >
-                  <i class="fa-solid fa-plus"></i> Tambah Poin Baru
-                </button>
-              </div>
-
-              <!-- 2. Tag Chips (e.g. Core Values) -->
-              <div v-else-if="field[2] === 'tags'" class="field-tags-card">
-                <div class="field-tags-list">
-                  <div
-                    v-for="(tag, idx) in form[field[0]]"
-                    :key="idx"
-                    class="tag-pill"
-                  >
-                    <i class="fa-solid fa-check"></i>
-                    <span>{{ tag }}</span>
-                    <button
-                      type="button"
-                      class="btn-remove-tag"
-                      title="Hapus nilai ini"
-                      @click="removeTag(field[0], idx)"
+                  <div class="field-header">
+                    <span class="field-label">
+                      {{ field[1] }}
+                      <span v-if="field[4]" class="required-star" title="Wajib diisi">*</span>
+                    </span>
+                    <span v-if="field[2] === 'list'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Poin</span>
+                    <span v-else-if="field[2] === 'tags'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Nilai</span>
+                    <span v-else-if="field[2] === 'amounts'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Pilihan</span>
+                    <span v-else-if="field[2] === 'links'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Tautan</span>
+                    <span v-else-if="field[2] === 'org'" class="field-counter-badge">{{ (form[field[0]] || []).length }} Pengurus</span>
+                    <span v-else-if="field[2] === 'json'" class="field-badge-json">Format JSON</span>
+                    <span
+                      v-else-if="getCharCountStatus(field[0])"
+                      class="char-counter"
+                      :class="'char-counter--' + getCharCountStatus(field[0]).state"
                     >
-                      <i class="fa-solid fa-xmark"></i>
-                    </button>
+                      {{ getCharCountStatus(field[0]).text }}
+                    </span>
                   </div>
-                  <span v-if="!(form[field[0]] || []).length" class="tag-empty-hint">
-                    Belum ada nilai terdaftar. Tulis nilai baru di bawah lalu tekan tombol Tambah.
-                  </span>
-                </div>
 
-                <div class="tag-input-group">
-                  <input
-                    v-model="newTagInput[field[0]]"
-                    type="text"
-                    class="tag-text-input"
-                    placeholder="Ketik nilai baru (cth: Amanah, Transparan, Humanis) lalu tekan Enter"
-                    @keydown.enter.prevent="addTag(field[0])"
-                  />
-                  <button
-                    type="button"
-                    class="btn-add-tag-action"
-                    @click="addTag(field[0])"
-                  >
-                    <i class="fa-solid fa-plus"></i> Tambah Nilai
-                  </button>
-                </div>
-              </div>
-
-              <!-- 3. Suggested Amounts (Donation) -->
-              <div v-else-if="field[2] === 'amounts'" class="field-amounts-card">
-                <div class="amounts-grid">
-                  <div
-                    v-for="(amt, idx) in form[field[0]]"
-                    :key="idx"
-                    class="amount-item"
-                  >
-                    <div class="amount-input-box">
-                      <span class="amount-curr">Rp</span>
-                      <input
-                        v-model.number="form[field[0]][idx]"
-                        type="number"
-                        min="1000"
-                        step="1000"
-                        class="amount-field"
-                      />
+                  <!-- 1. List of Items (e.g. Mission Points) -->
+                  <div v-if="field[2] === 'list'" class="field-list-card">
+                    <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
+                      <i class="fa-solid fa-list-check"></i> Belum ada poin. Klik tombol di bawah untuk menambah poin baru.
                     </div>
-                    <span class="amount-badge">{{ formatRupiahSimple(amt) }}</span>
+                    <div
+                      v-for="(item, idx) in form[field[0]]"
+                      :key="idx"
+                      class="field-list-row"
+                    >
+                      <span class="field-list-num">{{ idx + 1 }}</span>
+                      <input
+                        v-model="form[field[0]][idx]"
+                        type="text"
+                        class="field-list-input"
+                        :placeholder="`Contoh: Menyalurkan amanah donatur secara tepat sasaran (Poin #${idx + 1})`"
+                      />
+                      <button
+                        type="button"
+                        class="btn-remove-row"
+                        title="Hapus poin ini"
+                        @click="removeListItem(field[0], idx)"
+                      >
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
                     <button
                       type="button"
-                      class="btn-remove-amt"
-                      title="Hapus nominal ini"
-                      @click="removeAmount(field[0], idx)"
+                      class="btn-add-dashed"
+                      @click="addListItem(field[0])"
                     >
-                      <i class="fa-solid fa-xmark"></i>
+                      <i class="fa-solid fa-plus"></i> Tambah Poin Baru
                     </button>
                   </div>
-                </div>
 
-                <button
-                  type="button"
-                  class="btn-add-dashed"
-                  @click="addAmount(field[0])"
-                >
-                  <i class="fa-solid fa-plus"></i> Tambah Pilihan Nominal
-                </button>
-              </div>
+                  <!-- 2. Tag Chips (e.g. Core Values) -->
+                  <div v-else-if="field[2] === 'tags'" class="field-tags-card">
+                    <div class="field-tags-list">
+                      <div
+                        v-for="(tag, idx) in form[field[0]]"
+                        :key="idx"
+                        class="tag-pill"
+                      >
+                        <i class="fa-solid fa-check"></i>
+                        <span>{{ tag }}</span>
+                        <button
+                          type="button"
+                          class="btn-remove-tag"
+                          title="Hapus nilai ini"
+                          @click="removeTag(field[0], idx)"
+                        >
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                      <span v-if="!(form[field[0]] || []).length" class="tag-empty-hint">
+                        Belum ada nilai terdaftar. Tulis nilai baru di bawah lalu tekan tombol Tambah.
+                      </span>
+                    </div>
 
-              <!-- 4. Link Pairs (Quick Links & Social Links) -->
-              <div v-else-if="field[2] === 'links'" class="field-links-card">
-                <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
-                  <i class="fa-solid fa-link"></i> Belum ada tautan ditambahkan.
-                </div>
-                <div
-                  v-for="(link, idx) in form[field[0]]"
-                  :key="idx"
-                  class="link-row-card"
-                >
-                  <div class="link-field-cell">
-                    <label class="link-sublabel">Label / Nama Tautan</label>
-                    <input
-                      v-model="link.label"
-                      type="text"
-                      placeholder="Contoh: Tentang Kami / Instagram"
-                      class="link-input"
-                    />
+                    <div class="tag-input-group">
+                      <input
+                        v-model="newTagInput[field[0]]"
+                        type="text"
+                        class="tag-text-input"
+                        placeholder="Ketik nilai baru (contoh: Amanah, Transparan, Humanis) lalu tekan Enter"
+                        @keydown.enter.prevent="addTag(field[0])"
+                      />
+                      <button
+                        type="button"
+                        class="btn-add-tag-action"
+                        @click="addTag(field[0])"
+                      >
+                        <i class="fa-solid fa-plus"></i> Tambah Nilai
+                      </button>
+                    </div>
                   </div>
-                  <div class="link-field-cell link-field-cell--url">
-                    <label class="link-sublabel">Tujuan URL</label>
-                    <input
-                      v-model="link.url"
-                      type="text"
-                      placeholder="Contoh: /tentang atau https://..."
-                      class="link-input"
-                    />
+
+                  <!-- 3. Suggested Amounts (Donation) -->
+                  <div v-else-if="field[2] === 'amounts'" class="field-amounts-card">
+                    <div class="amounts-grid">
+                      <div
+                        v-for="(amt, idx) in form[field[0]]"
+                        :key="idx"
+                        class="amount-item"
+                      >
+                        <div class="amount-input-box">
+                          <span class="amount-curr">Rp</span>
+                          <input
+                            v-model.number="form[field[0]][idx]"
+                            type="number"
+                            min="1000"
+                            step="1000"
+                            class="amount-field"
+                          />
+                        </div>
+                        <span class="amount-badge">{{ formatRupiahSimple(amt) }}</span>
+                        <button
+                          type="button"
+                          class="btn-remove-amt"
+                          title="Hapus nominal ini"
+                          @click="removeAmount(field[0], idx)"
+                        >
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn-add-dashed"
+                      @click="addAmount(field[0])"
+                    >
+                      <i class="fa-solid fa-plus"></i> Tambah Pilihan Nominal
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    class="btn-remove-row"
-                    title="Hapus tautan ini"
-                    @click="removeLink(field[0], idx)"
+
+                  <!-- 4. Link Pairs (Quick Links & Social Links) -->
+                  <div v-else-if="field[2] === 'links'" class="field-links-card">
+                    <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
+                      <i class="fa-solid fa-link"></i> Belum ada tautan ditambahkan.
+                    </div>
+                    <div
+                      v-for="(link, idx) in form[field[0]]"
+                      :key="idx"
+                      class="link-row-card"
+                    >
+                      <div class="link-field-cell">
+                        <label class="link-sublabel">Nama Tautan</label>
+                        <input
+                          v-model="link.label"
+                          type="text"
+                          placeholder="Contoh: Tentang Kami atau Instagram"
+                          class="link-input"
+                        />
+                      </div>
+                      <div class="link-field-cell link-field-cell--url">
+                        <label class="link-sublabel">Alamat Tautan (URL)</label>
+                        <input
+                          v-model="link.url"
+                          type="text"
+                          placeholder="Contoh: /tentang atau https://instagram.com/yayasan.gsu"
+                          class="link-input"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-remove-row"
+                        title="Hapus tautan ini"
+                        @click="removeLink(field[0], idx)"
+                      >
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn-add-dashed"
+                      @click="addLink(field[0])"
+                    >
+                      <i class="fa-solid fa-plus"></i> Tambah Tautan Baru
+                    </button>
+                  </div>
+
+                  <!-- 5. Organization Structure -->
+                  <div v-else-if="field[2] === 'org'" class="field-links-card">
+                    <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
+                      <i class="fa-solid fa-sitemap"></i> Belum ada data pengurus.
+                    </div>
+                    <div
+                      v-for="(org, idx) in form[field[0]]"
+                      :key="idx"
+                      class="link-row-card"
+                    >
+                      <div class="link-field-cell">
+                        <label class="link-sublabel">Nama Pengurus</label>
+                        <input
+                          v-model="org.name"
+                          type="text"
+                          placeholder="Contoh: H. Ahmad Supriyadi"
+                          class="link-input"
+                        />
+                      </div>
+                      <div class="link-field-cell">
+                        <label class="link-sublabel">Jabatan / Amanah</label>
+                        <input
+                          v-model="org.role"
+                          type="text"
+                          placeholder="Contoh: Ketua Pembina Yayasan"
+                          class="link-input"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        class="btn-remove-row"
+                        title="Hapus pengurus ini"
+                        @click="removeOrg(field[0], idx)"
+                      >
+                        <i class="fa-solid fa-trash-can"></i>
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="btn-add-dashed"
+                      @click="addOrg(field[0])"
+                    >
+                      <i class="fa-solid fa-plus"></i> Tambah Pengurus
+                    </button>
+                  </div>
+
+                  <!-- Dedicated Google Maps Embed Widget -->
+                  <div v-else-if="field[2] === 'map'" class="field-map-widget">
+                    <div class="field-map-input-wrap">
+                      <div class="field-map-input-bar">
+                        <i class="fa-solid fa-map-location-dot field-map-icon"></i>
+                        <input
+                          v-model="form[field[0]]"
+                          type="text"
+                          class="field-map-input"
+                          placeholder="Tempel tautan Sematkan Peta Google Maps (https://www.google.com/maps/embed?...) atau kode <iframe>"
+                          @input="handleMapInput($event)"
+                        />
+                        <button
+                          v-if="form[field[0]]"
+                          type="button"
+                          class="btn-clear-map"
+                          title="Hapus tautan peta"
+                          @click="form[field[0]] = ''"
+                        >
+                          <i class="fa-solid fa-xmark"></i>
+                        </button>
+                      </div>
+                      <div class="field-map-hint">
+                        <i class="fa-solid fa-lightbulb"></i>
+                        <span><strong>Cara mudah:</strong> Buka lokasi di Google Maps &rarr; klik <em>Bagikan</em> &rarr; pilih <em>Sematkan peta</em> &rarr; <em>Salin HTML</em>, lalu tempel di sini.</span>
+                      </div>
+                    </div>
+
+                    <!-- Live Map Preview Card -->
+                    <div v-if="form[field[0]]" class="field-map-card">
+                      <div class="field-map-card-head">
+                        <div class="field-map-badge">
+                          <span class="pulse-dot"></span>
+                          <span>Pratinjau Peta Interaktif</span>
+                        </div>
+                        <a
+                          :href="resolveMapExternalLink(form[field[0]])"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="field-map-ext-link"
+                        >
+                          <span>Buka di Google Maps</span>
+                          <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        </a>
+                      </div>
+                      <div class="field-map-iframe-container">
+                        <iframe
+                          :src="resolveMapPreview(form[field[0]])"
+                          class="field-map-iframe"
+                          loading="lazy"
+                          referrerpolicy="no-referrer-when-downgrade"
+                        ></iframe>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Modern Toggle Switch Card -->
+                  <div
+                    v-else-if="field[2] === 'boolean'"
+                    class="field-toggle-card"
+                    :class="{ 'field-toggle-card--warning': field[0] === 'maintenance_mode' && form[field[0]] }"
                   >
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  class="btn-add-dashed"
-                  @click="addLink(field[0])"
-                >
-                  <i class="fa-solid fa-plus"></i> Tambah Tautan Baru
-                </button>
-              </div>
-
-              <!-- 5. Organization Structure -->
-              <div v-else-if="field[2] === 'org'" class="field-links-card">
-                <div v-if="!(form[field[0]] || []).length" class="field-empty-state">
-                  <i class="fa-solid fa-sitemap"></i> Belum ada data pengurus.
-                </div>
-                <div
-                  v-for="(org, idx) in form[field[0]]"
-                  :key="idx"
-                  class="link-row-card"
-                >
-                  <div class="link-field-cell">
-                    <label class="link-sublabel">Nama Pengurus</label>
-                    <input
-                      v-model="org.name"
-                      type="text"
-                      placeholder="Contoh: H. Ahmad Supriyadi"
-                      class="link-input"
-                    />
+                    <div class="field-toggle-info">
+                      <span class="field-toggle-title">{{ getBooleanTitle(field) }}</span>
+                      <span class="field-toggle-desc">{{ getBooleanDesc(field) }}</span>
+                    </div>
+                    <label class="toggle-switch">
+                      <input v-model="form[field[0]]" type="checkbox" />
+                      <span class="toggle-slider"></span>
+                    </label>
                   </div>
-                  <div class="link-field-cell">
-                    <label class="link-sublabel">Jabatan / Amanah</label>
-                    <input
-                      v-model="org.role"
-                      type="text"
-                      placeholder="Contoh: Ketua Pembina Yayasan"
-                      class="link-input"
-                    />
+
+                  <!-- Visual Color Picker + Hex + Reset GSU -->
+                  <div v-else-if="field[2] === 'color'" class="field-color-widget">
+                    <div class="color-picker-row">
+                      <input
+                        v-model="form[field[0]]"
+                        type="color"
+                        class="color-swatch-input"
+                        aria-label="Pilih warna utama"
+                      />
+                      <input
+                        v-model="form[field[0]]"
+                        type="text"
+                        class="color-hex-input"
+                        placeholder="#0F8A5F"
+                        maxlength="20"
+                      />
+                      <button
+                        type="button"
+                        class="btn-sm btn-ghost color-reset-btn"
+                        title="Kembalikan ke warna hijau bawaan GSU (#0F8A5F)"
+                        @click="resetPrimaryColor(field[0])"
+                      >
+                        <i class="fa-solid fa-rotate-left"></i> Reset Warna GSU
+                      </button>
+                    </div>
                   </div>
-                  <button
-                    type="button"
-                    class="btn-remove-row"
-                    title="Hapus pengurus ini"
-                    @click="removeOrg(field[0], idx)"
-                  >
-                    <i class="fa-solid fa-trash-can"></i>
-                  </button>
-                </div>
 
-                <button
-                  type="button"
-                  class="btn-add-dashed"
-                  @click="addOrg(field[0])"
-                >
-                  <i class="fa-solid fa-plus"></i> Tambah Pengurus
-                </button>
-              </div>
+                  <!-- Unified Image Upload Widget -->
+                  <div v-else-if="field[2] === 'image'" class="field-image-widget">
+                    <div class="image-upload-row">
+                      <div class="image-thumb-box" :class="{ 'image-thumb-box--contain': getFieldMeta(field[0]).contain }">
+                        <img
+                          v-if="form[field[0]] && !brokenImages[field[0]]"
+                          :src="form[field[0]]"
+                          :alt="`Pratinjau ${field[1]}`"
+                          @error="brokenImages[field[0]] = true"
+                        />
+                        <div v-else-if="form[field[0]] && brokenImages[field[0]]" class="image-thumb-empty image-thumb-empty--error">
+                          <i class="fa-solid fa-triangle-exclamation"></i>
+                          <span>Gambar gagal dimuat</span>
+                        </div>
+                        <div v-else class="image-thumb-empty">
+                          <i class="fa-regular fa-image"></i>
+                          <span>Belum ada gambar</span>
+                        </div>
+                      </div>
 
-              <!-- Dedicated Google Maps Embed Widget -->
-              <div v-else-if="field[2] === 'map'" class="field-map-widget">
-                <div class="field-map-input-wrap">
-                  <div class="field-map-input-bar">
-                    <i class="fa-solid fa-map-location-dot field-map-icon"></i>
+                      <div class="image-upload-side">
+                        <div class="image-upload-actions">
+                          <label class="btn-upload-picker" :class="{ 'btn-upload-picker--loading': uploadingField === field[0] }">
+                            <i :class="uploadingField === field[0] ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-cloud-arrow-up'"></i>
+                            <span>{{ uploadingField === field[0] ? 'Mengunggah...' : form[field[0]] ? 'Ganti Gambar' : 'Pilih Berkas Gambar' }}</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              :disabled="uploadingField === field[0] || saving"
+                              @change="upload($event, field)"
+                              hidden
+                            />
+                          </label>
+                          <button
+                            v-if="form[field[0]]"
+                            type="button"
+                            class="btn-remove-image"
+                            :disabled="uploadingField === field[0] || saving"
+                            @click="form[field[0]] = ''; brokenImages[field[0]] = false"
+                          >
+                            <i class="fa-solid fa-trash-can"></i> Hapus
+                          </button>
+                        </div>
+
+                        <div class="image-url-wrap">
+                          <i class="fa-solid fa-link"></i>
+                          <input
+                            v-model="form[field[0]]"
+                            type="url"
+                            placeholder="Atau tempel tautan gambar (https://...)"
+                            @input="brokenImages[field[0]] = false"
+                          />
+                        </div>
+
+                        <small class="image-format-hint">
+                          <i class="fa-solid fa-circle-info"></i> Format didukung: JPG, PNG, WebP (maks. 5 MB). Otomatis dioptimalkan untuk kecepatan website.
+                        </small>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Title Input with Auto-Slug / Auto-Section-Key trigger -->
+                  <input
+                    v-else-if="field[0] === 'title'"
+                    :value="form[field[0]]"
+                    type="text"
+                    :placeholder="getPlaceholder(field)"
+                    @input="handleTitleInput(field, $event.target.value)"
+                  />
+
+                  <!-- Section Key Input with Auto-Slug -->
+                  <input
+                    v-else-if="field[0] === 'section_key'"
+                    v-model="form[field[0]]"
+                    type="text"
+                    :placeholder="getPlaceholder(field)"
+                    @input="onSectionKeyManualEdit"
+                  />
+
+                  <!-- Slug Input with Manual Edit Tracking -->
+                  <input
+                    v-else-if="field[0] === 'slug'"
+                    v-model="form[field[0]]"
+                    type="text"
+                    :placeholder="getPlaceholder(field)"
+                    @input="onSlugManualEdit"
+                  />
+
+                  <!-- Category Input with Preset Chips -->
+                  <div v-else-if="field[0] === 'category'" class="field-category-wrap">
                     <input
                       v-model="form[field[0]]"
                       type="text"
-                      class="field-map-input"
-                      placeholder="Tempel link share (maps.app.goo.gl), link Google Maps, atau kode <iframe> di sini"
-                      @input="handleMapInput($event)"
+                      :placeholder="getPlaceholder(field)"
+                      list="cat-datalist"
                     />
-                    <button
-                      v-if="form[field[0]]"
-                      type="button"
-                      class="btn-clear-map"
-                      title="Hapus URL Peta"
-                      @click="form[field[0]] = ''"
-                    >
-                      <i class="fa-solid fa-xmark"></i>
-                    </button>
-                  </div>
-                  <div class="field-map-hint">
-                    <i class="fa-solid fa-lightbulb"></i>
-                    <span><strong>Tips Praktis:</strong> Cukup salin tautan dari tab Google Maps atau klik <em>Bagikan &rarr; Sematkan peta &rarr; Salin HTML</em>. Sistem otomatis mengonversinya.</span>
-                  </div>
-                </div>
-
-                <!-- Live Map Preview Card -->
-                <div v-if="form[field[0]]" class="field-map-card">
-                  <div class="field-map-card-head">
-                    <div class="field-map-badge">
-                      <span class="pulse-dot"></span>
-                      <span>Pratinjau Peta Interaktif</span>
+                    <datalist id="cat-datalist">
+                      <option v-for="cat in categoryPresets[route.meta.cms] || []" :key="cat" :value="cat" />
+                    </datalist>
+                    <div v-if="(categoryPresets[route.meta.cms] || []).length" class="category-preset-chips">
+                      <button
+                        v-for="cat in categoryPresets[route.meta.cms] || []"
+                        :key="cat"
+                        type="button"
+                        class="cat-chip"
+                        :class="{ active: form[field[0]] === cat }"
+                        @click="form[field[0]] = cat"
+                      >
+                        {{ cat }}
+                      </button>
                     </div>
-                    <a
-                      :href="resolveMapExternalLink(form[field[0]])"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      class="field-map-ext-link"
+                  </div>
+
+                  <!-- Number Input with Live Rupiah Helper -->
+                  <div v-else-if="field[2] === 'number'" class="field-number-wrap">
+                    <div class="input-with-icon">
+                      <span v-if="['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0])" class="input-prefix">Rp</span>
+                      <input
+                        v-model.number="form[field[0]]"
+                        type="number"
+                        min="0"
+                        :placeholder="getPlaceholder(field)"
+                        :class="{ 'has-prefix': ['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0]) }"
+                      />
+                    </div>
+                    <span
+                      v-if="['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0]) && form[field[0]]"
+                      class="field-currency-helper"
                     >
-                      <span>Buka di Google Maps</span>
-                      <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                    </a>
+                      <i class="fa-solid fa-coins"></i> Terbilang: {{ formatRupiahSimple(form[field[0]]) }}
+                    </span>
                   </div>
-                  <div class="field-map-iframe-container">
-                    <iframe
-                      :src="resolveMapPreview(form[field[0]])"
-                      class="field-map-iframe"
-                      loading="lazy"
-                      referrerpolicy="no-referrer-when-downgrade"
-                    ></iframe>
+
+                  <!-- JSON Editor with Real-time Validation -->
+                  <div v-else-if="field[2] === 'json'" class="field-json-wrap">
+                    <textarea
+                      v-model="form[field[0]]"
+                      class="is-json"
+                      :class="{ 'input-invalid': jsonErrors[field[0]] }"
+                      rows="7"
+                      :placeholder="getPlaceholder(field)"
+                      @input="validateJsonField(field[0])"
+                    />
+                    <p v-if="jsonErrors[field[0]]" class="field-error-text" role="alert">
+                      <i class="fa-solid fa-circle-exclamation"></i> {{ jsonErrors[field[0]] }}
+                    </p>
                   </div>
-                </div>
-              </div>
 
-              <!-- Modern Toggle Switch Card -->
-              <div v-else-if="field[2] === 'boolean'" class="field-toggle-card">
-                <div class="field-toggle-info">
-                  <span class="field-toggle-title">{{ getBooleanTitle(field) }}</span>
-                  <span class="field-toggle-desc">{{ getBooleanDesc(field) }}</span>
-                </div>
-                <label class="toggle-switch">
-                  <input v-model="form[field[0]]" type="checkbox" />
-                  <span class="toggle-slider"></span>
-                </label>
-              </div>
-
-              <!-- Unified Image Upload Widget -->
-              <div v-else-if="field[2] === 'image'" class="field-image-widget">
-                <div v-if="form[field[0]]" class="image-preview-card">
-                  <img :src="form[field[0]]" alt="Preview" class="image-preview-img" />
-                  <div class="image-preview-info">
-                    <span class="image-preview-url" :title="form[field[0]]">{{ form[field[0]] }}</span>
-                    <button type="button" class="btn-remove-image" @click="form[field[0]] = ''">
-                      <i class="fa-solid fa-trash-can"></i> Hapus Gambar
-                    </button>
-                  </div>
-                </div>
-
-                <div class="image-upload-controls">
-                  <label class="btn-upload-picker">
-                    <i class="fa-solid fa-cloud-arrow-up"></i>
-                    <span>Pilih Berkas Gambar</span>
-                    <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" @change="upload($event, field)" hidden />
-                  </label>
-                  <div class="image-url-wrap">
-                    <i class="fa-solid fa-link"></i>
-                    <input v-model="form[field[0]]" type="url" placeholder="Atau masukkan URL gambar langsung (https://...)" />
-                  </div>
-                </div>
-              </div>
-
-              <!-- Title Input with Auto-Slug trigger -->
-              <input
-                v-else-if="field[0] === 'title'"
-                :value="form[field[0]]"
-                type="text"
-                :placeholder="field[1]"
-                @input="handleTitleInput(field, $event.target.value)"
-              />
-
-              <!-- Slug Input with Magic Auto Hint -->
-              <div v-else-if="field[0] === 'slug'" class="field-slug-wrap">
-                <input
-                  v-model="form[field[0]]"
-                  type="text"
-                  :placeholder="field[1]"
-                  @input="onSlugManualEdit"
-                />
-                <small v-if="!editingId" class="field-slug-hint">
-                  <i class="fa-solid fa-wand-magic-sparkles"></i> Otomatis terisi saat mengetik nama judul program.
-                </small>
-              </div>
-
-              <!-- Category Input with Preset Chips -->
-              <div v-else-if="field[0] === 'category'" class="field-category-wrap">
-                <input
-                  v-model="form[field[0]]"
-                  type="text"
-                  :placeholder="field[1]"
-                  list="cat-datalist"
-                />
-                <datalist id="cat-datalist">
-                  <option v-for="cat in categoryPresets[route.meta.cms] || []" :key="cat" :value="cat" />
-                </datalist>
-                <div v-if="(categoryPresets[route.meta.cms] || []).length" class="category-preset-chips">
-                  <button
-                    v-for="cat in categoryPresets[route.meta.cms] || []"
-                    :key="cat"
-                    type="button"
-                    class="cat-chip"
-                    :class="{ active: form[field[0]] === cat }"
-                    @click="form[field[0]] = cat"
-                  >
-                    {{ cat }}
-                  </button>
-                </div>
-              </div>
-
-              <!-- Number Input with Live Rupiah Helper -->
-              <div v-else-if="field[2] === 'number'" class="field-number-wrap">
-                <div class="input-with-icon">
-                  <span v-if="['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0])" class="input-prefix">Rp</span>
-                  <input
-                    v-model.number="form[field[0]]"
-                    type="number"
-                    min="0"
-                    :placeholder="field[1]"
-                    :class="{ 'has-prefix': ['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0]) }"
+                  <!-- Textarea -->
+                  <textarea
+                    v-else-if="field[2] === 'textarea'"
+                    v-model="form[field[0]]"
+                    :rows="getFieldMeta(field[0]).rows || 4"
+                    :placeholder="getPlaceholder(field)"
                   />
+
+                  <!-- Standard input -->
+                  <input
+                    v-else
+                    v-model="form[field[0]]"
+                    :type="field[2]"
+                    :placeholder="getPlaceholder(field)"
+                  />
+
+                  <!-- Helper text untuk admin non-teknis -->
+                  <small v-if="getFieldMeta(field[0]).helper && field[2] !== 'boolean'" class="field-helper-text">
+                    {{ getFieldMeta(field[0]).helper }}
+                  </small>
                 </div>
-                <span
-                  v-if="['target_amount', 'collected_amount', 'target', 'collected'].includes(field[0]) && form[field[0]]"
-                  class="field-currency-helper"
-                >
-                  <i class="fa-solid fa-coins"></i> Terbilang: {{ formatRupiahSimple(form[field[0]]) }}
-                </span>
               </div>
-
-              <!-- Textarea or Raw JSON Editor -->
-              <textarea
-                v-else-if="field[2] === 'textarea' || field[2] === 'json'"
-                v-model="form[field[0]]"
-                :class="{ 'is-json': field[2] === 'json' }"
-                :rows="field[2] === 'json' ? 8 : 4"
-                :placeholder="field[2] === 'json' ? 'Contoh format: { &quot;key&quot;: &quot;value&quot; }' : field[1]"
-              />
-
-              <!-- Standard input -->
-              <input v-else v-model="form[field[0]]" :type="field[2]" :placeholder="field[1]" />
-            </div>
+            </section>
           </div>
 
-          <div class="form-footer">
+          <div class="form-footer form-footer--sticky">
             <button
               v-if="editingId && config.mode !== 'singleton'"
               type="button"
               class="btn-danger"
-              @click="destroy(items.find(i => i.id === editingId))"
+              :disabled="deleting || saving"
+              @click="requestDelete(items.find(i => i.id === editingId))"
             >
-              <i class="fa-solid fa-trash-can"></i> Hapus {{ config.title }} Ini
+              <i class="fa-solid fa-trash-can"></i> Hapus {{ config.singular || config.title }} Ini
             </button>
             <div class="form-footer__right">
               <button
                 v-if="editingId && config.mode !== 'singleton'"
                 type="button"
                 class="btn-sm btn-ghost"
+                :disabled="saving || deleting"
                 @click="startNew"
               >
-                Batal Edit
+                Batal Ubah
               </button>
-              <button type="submit" :disabled="saving" class="btn-primary">
+              <button type="submit" :disabled="saving || deleting || Boolean(uploadingField) || hasJsonError" class="btn-primary">
                 <span v-if="!saving">
-                  <i :class="editingId || config.mode === 'singleton' ? 'fa-solid fa-floppy-disk' : 'fa-solid fa-plus'"></i>
-                  {{ editingId || config.mode === 'singleton' ? 'Simpan Perubahan' : 'Tambah ' + config.title + ' Baru' }}
+                  <i class="fa-solid fa-floppy-disk"></i>
+                  {{ submitButtonLabel }}
                 </span>
                 <span v-else><i class="fa-solid fa-spinner fa-spin"></i> Menyimpan...</span>
               </button>
@@ -1302,6 +1839,37 @@ onMounted(load)
         </form>
       </section>
     </template>
+
+    <!-- Modal Konfirmasi Hapus (Ramah Non-Teknis) -->
+    <div
+      v-if="confirmDeleteTarget"
+      class="confirm-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="confirm-delete-title"
+      @click.self="cancelDelete"
+    >
+      <div class="confirm-dialog">
+        <div class="confirm-dialog__icon">
+          <i class="fa-solid fa-trash-can"></i>
+        </div>
+        <h3 id="confirm-delete-title">Konfirmasi Penghapusan</h3>
+        <p>
+          Apakah Anda yakin ingin menghapus
+          <strong>"{{ confirmDeleteTarget[titleField] || confirmDeleteTarget.section_key || confirmDeleteTarget.name || 'data ini' }}"</strong>?
+          Data ini tidak akan tampil lagi di website.
+        </p>
+        <div class="confirm-dialog__actions">
+          <button type="button" class="btn-sm btn-ghost" :disabled="deleting" @click="cancelDelete">
+            Batal
+          </button>
+          <button type="button" class="btn-danger" :disabled="deleting" @click="confirmDestroy">
+            <i :class="deleting ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-trash-can'"></i>
+            <span>{{ deleting ? 'Menghapus...' : 'Ya, Hapus Data' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
   </AdminShell>
 </template>
 
@@ -1452,6 +2020,383 @@ onMounted(load)
 .btn-add-new {
   font-size: 0.82rem;
   padding: 8px 14px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.panel-head--list {
+  align-items: center;
+  gap: 12px;
+}
+
+.list-card__thumb--placeholder {
+  display: grid;
+  place-items: center;
+  background: #F1F5F9;
+  color: #94A3B8;
+  font-size: 1.05rem;
+  border: 1px dashed #CBD5E1;
+}
+
+.list-card__action-icon {
+  color: #94A3B8;
+  font-size: 0.8rem;
+  flex-shrink: 0;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.list-card:hover .list-card__action-icon {
+  color: #0F8A5F;
+  transform: translateX(2px);
+}
+
+.list-card.active .list-card__action-icon {
+  color: #0F8A5F;
+}
+
+/* Grouped Form Sections */
+.form-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.form-section {
+  padding-bottom: 22px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.form-section:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.form-section__head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 16px;
+}
+
+.form-section__head i {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(15, 138, 95, 0.1);
+  color: #0F8A5F;
+  display: grid;
+  place-items: center;
+  font-size: 0.82rem;
+}
+
+.form-section__head h3 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #0F172A;
+}
+
+/* Collapsible Advanced Accordion */
+.form-section--collapsible {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 18px;
+}
+
+.accordion-trigger {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: transparent;
+  border: 0;
+  padding: 2px 0;
+  cursor: pointer;
+  color: #334155;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: left;
+}
+
+.accordion-trigger__left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.accordion-trigger__left i {
+  color: #64748B;
+}
+
+.accordion-error-dot {
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: #FEE2E2;
+  color: #B91C1C;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.form-section--collapsible .fields {
+  margin-top: 16px;
+}
+
+/* Helper Text, Error Text, & SEO Character Counter */
+.field-helper-text {
+  display: block;
+  margin-top: 5px;
+  font-size: 0.77rem;
+  color: #64748B;
+  line-height: 1.45;
+}
+
+.field-error-text {
+  margin: 6px 0 0;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #B91C1C;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.input-invalid {
+  border-color: #DC2626 !important;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1) !important;
+}
+
+.char-counter {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 9999px;
+}
+
+.char-counter--neutral,
+.char-counter--info {
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.char-counter--good {
+  background: #DCFCE7;
+  color: #15803D;
+}
+
+.char-counter--warn {
+  background: #FEF3C7;
+  color: #B45309;
+}
+
+/* Maintenance Warning Highlight */
+.field-toggle-card--warning {
+  background: #FEF2F2 !important;
+  border-color: #FECACA !important;
+}
+
+.field-toggle-card--warning .field-toggle-title {
+  color: #991B1B !important;
+}
+
+.field-toggle-card--warning .field-toggle-desc {
+  color: #B91C1C !important;
+}
+
+/* Color Picker Widget */
+.color-picker-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.color-swatch-input {
+  width: 46px !important;
+  height: 42px !important;
+  padding: 3px !important;
+  border-radius: 10px !important;
+  border: 1.5px solid #CBD5E1 !important;
+  background: #FFFFFF !important;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.color-hex-input {
+  width: 130px !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.color-reset-btn {
+  white-space: nowrap;
+}
+
+/* Unified Image Upload Layout */
+.image-upload-row {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.image-thumb-box {
+  width: 128px;
+  height: 96px;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  display: grid;
+  place-items: center;
+}
+
+.image-thumb-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.image-thumb-box--contain img {
+  object-fit: contain;
+  padding: 8px;
+}
+
+.image-thumb-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: #94A3B8;
+  font-size: 0.72rem;
+  text-align: center;
+  padding: 8px;
+}
+
+.image-thumb-empty i {
+  font-size: 1.3rem;
+}
+
+.image-upload-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.image-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.image-format-hint {
+  font-size: 0.74rem;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Sticky Bottom Action Bar */
+.form-footer--sticky {
+  position: sticky;
+  bottom: 12px;
+  z-index: 20;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 18px;
+  margin-top: 28px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+}
+
+.image-thumb-empty--error {
+  color: #B91C1C;
+  background: #FEF2F2;
+  width: 100%;
+  height: 100%;
+  justify-content: center;
+}
+
+.btn-upload-picker--loading {
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+/* Modal Konfirmasi Hapus */
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(3px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.confirm-dialog {
+  width: 100%;
+  max-width: 420px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 16px;
+  padding: 26px 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+  text-align: center;
+}
+
+.confirm-dialog__icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: #FEF2F2;
+  color: #DC2626;
+  display: grid;
+  place-items: center;
+  font-size: 1.2rem;
+  margin: 0 auto 14px;
+}
+
+.confirm-dialog h3 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+  color: #0F172A;
+}
+
+.confirm-dialog p {
+  margin: 0 0 22px;
+  font-size: 0.88rem;
+  color: #475569;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 640px) {
+  .image-upload-row {
+    grid-template-columns: 1fr;
+  }
+  .image-thumb-box {
+    width: 100%;
+    height: 140px;
+  }
 }
 
 .btn-add-new--active {

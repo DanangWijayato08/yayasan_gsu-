@@ -2,27 +2,27 @@
   <div class="login-container">
     <div class="login-card">
       <h1>Gerakan Sedekah Umat</h1>
-      <p>Admin Dashboard</p>
+      <p>Panel Pengelola Yayasan</p>
       
-      <form @submit.prevent="handleLogin">
-        <div v-if="error" class="error-msg">{{ error }}</div>
+      <form novalidate @submit.prevent="handleLogin">
+        <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
         
         <div class="form-group">
-          <label>Email</label>
-          <input v-model="email" type="email" placeholder="Masukkan email admin" autocomplete="email" required />
+          <label for="admin-email">Alamat Email</label>
+          <input id="admin-email" v-model="email" type="email" placeholder="Contoh: pengurus@sedekahumat.org" autocomplete="email" required />
         </div>
         
         <div class="form-group">
-          <label>Password</label>
-          <input v-model="password" type="password" placeholder="Masukkan password" autocomplete="current-password" required />
+          <label for="admin-password">Kata Sandi</label>
+          <input id="admin-password" v-model="password" type="password" placeholder="Masukkan kata sandi akun admin" autocomplete="current-password" required />
         </div>
         
         <button type="submit" :disabled="loading">
-          {{ loading ? 'Loading...' : 'Login' }}
+          {{ loading ? 'Memproses...' : 'Masuk ke Panel Admin' }}
         </button>
       </form>
       
-      <p><router-link to="/">← Back</router-link></p>
+      <p class="back-link"><router-link to="/">← Kembali ke Website</router-link></p>
     </div>
   </div>
 </template>
@@ -40,13 +40,27 @@ const loading = ref(false)
 const error = ref(null)
 
 const handleLogin = async () => {
-  loading.value = true
   error.value = null
-  const success = await authStore.login(email.value, password.value)
+  const trimmedEmail = email.value.trim()
+  if (!trimmedEmail) {
+    error.value = 'Alamat email wajib diisi.'
+    return
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    error.value = 'Format alamat email tidak valid.'
+    return
+  }
+  if (!password.value) {
+    error.value = 'Kata sandi wajib diisi.'
+    return
+  }
+
+  loading.value = true
+  const success = await authStore.login(trimmedEmail, password.value)
   if (success) {
     router.push('/admin')
   } else {
-    error.value = authStore.error || 'Login failed'
+    error.value = authStore.error || 'Masuk gagal. Periksa kembali email dan kata sandi Anda.'
   }
   loading.value = false
 }
