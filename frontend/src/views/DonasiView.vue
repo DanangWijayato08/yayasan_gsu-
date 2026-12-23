@@ -8,7 +8,7 @@ import DonationSection from '../components/sections/DonationSection.vue'
       <div class="container">
         <span class="eyebrow"><i class="fa-solid fa-hand-holding-heart"></i> Donasi Amanah</span>
         <h1>Setiap Rupiah Membawa Harapan</h1>
-        <p>Pilih nominal, lengkapi data, dan pilih metode pembayaran — donasi Anda akan tersalurkan dengan transparan.</p>
+        <p>Salurkan donasi Anda secara langsung melalui QRIS atau transfer bank, maupun melalui formulir konfirmasi otomatis ke WhatsApp.</p>
       </div>
     </section>
 
