@@ -10,9 +10,22 @@ const props = defineProps({
   skipFetch: { type: Boolean, default: false },
 })
 
-const filters = ['Semua', 'Pendidikan', 'Sosial', 'Ekonomi', 'Kesehatan']
 const active = ref('Semua')
 const programs = ref(normalizeList(props.initialPrograms))
+
+const filters = computed(() => {
+  const source = normalizeList(programs.value)
+  const uniqueCategories = []
+  for (const item of source) {
+    const cat = typeof item?.category === 'string' ? item.category.trim() : ''
+    if (cat && !uniqueCategories.includes(cat)) {
+      uniqueCategories.push(cat)
+    }
+  }
+  return uniqueCategories.length
+    ? ['Semua', ...uniqueCategories]
+    : ['Semua', 'Pendidikan', 'Sosial', 'Ekonomi', 'Kesehatan']
+})
 
 function normalizeList(payload) {
   if (Array.isArray(payload)) return payload

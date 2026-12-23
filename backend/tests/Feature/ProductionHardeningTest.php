@@ -259,4 +259,33 @@ class ProductionHardeningTest extends TestCase
             DB::prohibitDestructiveCommands(false);
         }
     }
+
+    public function test_admin_can_create_and_update_program_without_donation_amounts(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $createResponse = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/admin/programs', [
+                'title' => 'Kelas Tahfidz Anak',
+                'category' => 'Pendidikan',
+                'short_description' => 'Pembinaan hafalan Al-Quran untuk anak sekitar yayasan.',
+                'description' => 'Program pembinaan rutin setiap pekan.',
+                'is_active' => true,
+            ]);
+
+        $createResponse->assertStatus(201)
+            ->assertJsonPath('title', 'Kelas Tahfidz Anak')
+            ->assertJsonPath('target_amount', 0)
+            ->assertJsonPath('collected_amount', 0);
+
+        $programId = $createResponse->json('id');
+
+        $this->actingAs($admin, 'sanctum')
+            ->putJson("/api/admin/programs/{$programId}", [
+                'title' => 'Kelas Tahfidz Anak & Remaja',
+                'description' => 'Deskripsi program diperbarui.',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('title', 'Kelas Tahfidz Anak & Remaja');
+    }
 }

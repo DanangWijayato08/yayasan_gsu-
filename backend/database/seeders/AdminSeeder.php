@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -16,14 +17,12 @@ class AdminSeeder extends Seeder
             return;
         }
 
-        User::updateOrCreate(
-            ['email' => 'admin@sedekahumat.org'],
-            [
-                'name' => 'Admin GSU',
-                'password' => Hash::make('admin123456'),
-                'role' => 'admin',
-                'email_verified_at' => now(),
-            ]
-        );
+        $user = User::firstOrNew(['email' => 'admin@sedekahumat.org']);
+        $user->forceFill([
+            'name' => 'Admin GSU',
+            'password' => Hash::make('admin123456'),
+            'role' => UserRole::Admin->value,
+            'email_verified_at' => now(),
+        ])->save();
     }
 }

@@ -13,6 +13,16 @@ class SaveProgramRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->route('program') === null) {
+            $this->merge([
+                'target_amount' => $this->input('target_amount', 0) ?? 0,
+                'collected_amount' => $this->input('collected_amount', 0) ?? 0,
+            ]);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */

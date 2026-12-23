@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\UserRole;
 use App\Models\User;
 use App\Services\AuditLogger;
 use Illuminate\Console\Command;
@@ -41,15 +42,13 @@ class CreateAdminCommand extends Command
             'role' => $existing->role,
         ] : null;
 
-        $user = User::updateOrCreate(
-            ['email' => $email],
-            [
-                'name' => $name,
-                'password' => Hash::make($password),
-                'role' => 'admin',
-                'email_verified_at' => now(),
-            ]
-        );
+        $user = User::firstOrNew(['email' => $email]);
+        $user->forceFill([
+            'name' => $name,
+            'password' => Hash::make($password),
+            'role' => UserRole::Admin->value,
+            'email_verified_at' => now(),
+        ])->save();
 
         AuditLogger::record(
             action: $existing ? 'admin.reset' : 'admin.created',
