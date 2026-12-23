@@ -92,8 +92,7 @@ class SupabaseStorageService
             throw new RuntimeException('Gagal menyimpan file ke penyimpanan lokal.');
         }
 
-        $baseUrl = request()?->getSchemeAndHttpHost() ?: rtrim((string) config('app.url', 'http://localhost'), '/');
-        $url = $baseUrl.'/storage/'.ltrim($storedPath, '/');
+        $url = '/storage/'.ltrim($storedPath, '/');
 
         return [
             'bucket' => 'local-public',

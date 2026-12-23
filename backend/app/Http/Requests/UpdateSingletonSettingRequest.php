@@ -32,7 +32,7 @@ class UpdateSingletonSettingRequest extends FormRequest
                 'operational_hours' => ['nullable', 'string', 'max:255'],
             ],
             'site-settings' => [
-                'site_name' => ['nullable', 'string', 'max:255'],
+                'site_name' => ['sometimes', 'required', 'string', 'max:255'],
                 'logo' => ['nullable', 'string', 'max:2048'],
                 'favicon' => ['nullable', 'string', 'max:2048'],
                 'meta_title' => ['nullable', 'string', 'max:255'],
@@ -42,8 +42,8 @@ class UpdateSingletonSettingRequest extends FormRequest
                 'maintenance_mode' => ['nullable', 'boolean'],
             ],
             'about' => [
-                'title' => ['nullable', 'string', 'max:255'],
-                'description' => ['nullable', 'string'],
+                'title' => ['sometimes', 'required', 'string', 'max:255'],
+                'description' => ['sometimes', 'required', 'string'],
                 'vision' => ['nullable', 'string'],
                 'mission' => ['nullable', 'array'],
                 'values' => ['nullable', 'array'],
@@ -52,7 +52,7 @@ class UpdateSingletonSettingRequest extends FormRequest
                 'organization_structure' => ['nullable', 'array'],
             ],
             'donation-settings' => [
-                'title' => ['nullable', 'string', 'max:255'],
+                'title' => ['sometimes', 'required', 'string', 'max:255'],
                 'description' => ['nullable', 'string'],
                 'collected_amount' => ['nullable', 'integer', 'min:0'],
                 'target_amount' => ['nullable', 'integer', 'min:0'],
@@ -72,5 +72,19 @@ class UpdateSingletonSettingRequest extends FormRequest
             ],
             default => [],
         };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'site_name.required' => 'Nama website wajib diisi dan tidak boleh kosong.',
+            'title.required' => 'Judul wajib diisi dan tidak boleh kosong.',
+            'description.required' => 'Deskripsi singkat wajib diisi dan tidak boleh kosong.',
+            'email.email' => 'Format alamat email tidak valid.',
+            'google_maps_embed.regex' => 'Tautan peta harus berasal dari fitur Sematkan Peta Google Maps (berawalan https://www.google.com/maps/embed).',
+        ];
     }
 }

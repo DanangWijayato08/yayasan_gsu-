@@ -238,8 +238,8 @@ const configs = {
     mode: 'singleton',
     endpoint: 'about',
     fields: [
-      ['title', 'Judul Profil', 'text'],
-      ['description', 'Deskripsi Singkat', 'textarea'],
+      ['title', 'Judul Profil', 'text', null, true],
+      ['description', 'Deskripsi Singkat', 'textarea', null, true],
       ['vision', 'Visi Lembaga', 'textarea'],
       ['mission', 'Poin-Poin Misi Yayasan', 'list'],
       ['values', 'Nilai Pokok Lembaga', 'tags'],
@@ -308,7 +308,7 @@ const configs = {
     mode: 'singleton',
     endpoint: 'donation-settings',
     fields: [
-      ['title', 'Judul Kampanye Donasi', 'text'],
+      ['title', 'Judul Kampanye Donasi', 'text', null, true],
       ['description', 'Deskripsi Ajakan Donasi', 'textarea'],
       ['collected_amount', 'Dana Terkumpul (Rp)', 'number'],
       ['target_amount', 'Target Dana (Rp)', 'number'],
@@ -361,7 +361,7 @@ const configs = {
     mode: 'singleton',
     endpoint: 'site-settings',
     fields: [
-      ['site_name', 'Nama Website', 'text'],
+      ['site_name', 'Nama Website', 'text', null, true],
       ['primary_color', 'Warna Utama', 'color'],
       ['logo', 'Logo Yayasan', 'image', 'logos'],
       ['favicon', 'Ikon Tab Browser (Favicon)', 'image', 'logos'],
@@ -1679,8 +1679,8 @@ onMounted(load)
                           <i class="fa-solid fa-link"></i>
                           <input
                             v-model="form[field[0]]"
-                            type="url"
-                            placeholder="Atau tempel tautan gambar (https://...)"
+                            type="text"
+                            placeholder="Atau tempel tautan gambar (/storage/... atau https://...)"
                             @input="brokenImages[field[0]] = false"
                           />
                         </div>

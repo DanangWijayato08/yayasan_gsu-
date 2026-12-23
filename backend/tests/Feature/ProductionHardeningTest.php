@@ -288,4 +288,32 @@ class ProductionHardeningTest extends TestCase
             ->assertStatus(200)
             ->assertJsonPath('title', 'Kelas Tahfidz Anak & Remaja');
     }
+
+    public function test_singleton_not_null_fields_return_422_instead_of_500_and_upload_uses_relative_storage_url(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Mengirim title kosong pada donation-settings harus mengembalikan 422 Bahasa Indonesia, bukan 500 SQLSTATE[23502]
+        $this->actingAs($admin, 'sanctum')
+            ->putJson('/api/admin/donation-settings', ['title' => ''])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['title']);
+
+        // Mengirim title/description kosong pada about harus mengembalikan 422, bukan 500
+        $this->actingAs($admin, 'sanctum')
+            ->putJson('/api/admin/about', ['title' => '', 'description' => ''])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['title', 'description']);
+
+        // Upload lokal harus mengembalikan path relatif /storage/... (bebas mixed content http://)
+        $img = UploadedFile::fake()->image('qris.png', 400, 400);
+        $uploadRes = $this->actingAs($admin, 'sanctum')
+            ->postJson('/api/admin/upload', ['image' => $img, 'folder' => 'qris'])
+            ->assertStatus(201);
+
+        $url = (string) $uploadRes->json('url');
+        $this->assertStringStartsWith('/storage/qris/', $url);
+        $this->assertStringNotContainsString('http://', $url);
+    }
 }

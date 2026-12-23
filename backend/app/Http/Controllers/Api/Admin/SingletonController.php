@@ -40,7 +40,11 @@ class SingletonController extends Controller
             $modelClass = $this->typeModelMap[$type];
             $cacheKey = "admin.settings.{$type}";
 
-            $data = Cache::remember($cacheKey, self::ADMIN_CACHE_TTL, fn () => $modelClass::first() ?? $modelClass::create([]));
+            $data = Cache::remember(
+                $cacheKey,
+                self::ADMIN_CACHE_TTL,
+                fn () => $modelClass::first() ?? $modelClass::create($this->defaultAttributesFor($type))
+            );
 
             return response()->json($data, 200);
         } catch (\Throwable $e) {
@@ -62,12 +66,13 @@ class SingletonController extends Controller
             $modelClass = $this->typeModelMap[$type];
             $existing = $modelClass::first();
             $oldValues = $existing?->only(array_keys($validated));
+            $safePayload = $this->applyNotNullDefaults($type, $validated, $existing);
 
             if ($existing !== null) {
-                $existing->update($validated);
+                $existing->update($safePayload);
                 $data = $existing;
             } else {
-                $data = $modelClass::create($validated);
+                $data = $modelClass::create(array_merge($this->defaultAttributesFor($type), $safePayload));
             }
 
             if (in_array($type, self::AUDITED_TYPES, true)) {
@@ -91,6 +96,46 @@ class SingletonController extends Controller
 
             return response()->json(['message' => 'Terjadi kesalahan saat memperbarui data.'], 500);
         }
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function defaultAttributesFor(string $type): array
+    {
+        return match ($type) {
+            'site-settings' => [
+                'site_name' => 'Gerakan Sedekah Umat',
+                'maintenance_mode' => false,
+            ],
+            'about' => [
+                'title' => 'Tentang Yayasan Gerakan Sedekah Umat',
+                'description' => 'Yayasan Gerakan Sedekah Umat hadir untuk mengelola amanah kebaikan secara profesional, transparan, dan berdampak bagi masyarakat.',
+            ],
+            'donation-settings' => [
+                'title' => 'Setiap Rupiah Membawa Harapan',
+                'collected_amount' => 0,
+                'target_amount' => 0,
+            ],
+            default => [],
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $validated
+     * @return array<string, mixed>
+     */
+    private function applyNotNullDefaults(string $type, array $validated, ?object $existing): array
+    {
+        $defaults = $this->defaultAttributesFor($type);
+
+        foreach ($defaults as $column => $fallback) {
+            if (array_key_exists($column, $validated) && $validated[$column] === null) {
+                $validated[$column] = $existing?->{$column} ?? $fallback;
+            }
+        }
+
+        return $validated;
     }
 
     private function invalidTypeResponse(): JsonResponse
