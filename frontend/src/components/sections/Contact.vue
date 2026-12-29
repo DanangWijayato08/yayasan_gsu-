@@ -155,6 +155,8 @@ async function submit() {
       <form class="contact__form card" @submit.prevent="submit">
         <h3>Hubungi Kami</h3>
         <input
+          id="contact-name"
+          name="name"
           v-model="form.name"
           type="text"
           placeholder="Nama Lengkap"
@@ -162,6 +164,8 @@ async function submit() {
           class="contact__input"
         />
         <input
+          id="contact-email"
+          name="email"
           v-model="form.email"
           type="email"
           placeholder="Alamat Email"
@@ -169,18 +173,24 @@ async function submit() {
           class="contact__input"
         />
         <input
+          id="contact-phone"
+          name="phone"
           v-model="form.phone"
           type="tel"
           placeholder="Nomor Telepon / WhatsApp"
           class="contact__input"
         />
         <input
+          id="contact-subject"
+          name="subject"
           v-model="form.subject"
           type="text"
           placeholder="Subjek Pesan"
           class="contact__input"
         />
         <textarea
+          id="contact-message"
+          name="message"
           v-model="form.message"
           rows="5"
           placeholder="Tulis pesan atau pertanyaan Anda di sini..."

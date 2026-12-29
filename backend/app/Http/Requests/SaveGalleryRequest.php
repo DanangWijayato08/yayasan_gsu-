@@ -17,16 +17,29 @@ class SaveGalleryRequest extends FormRequest
     public function rules(): array
     {
         $isUpdate = $this->route('gallery') !== null;
+        $presence = $isUpdate ? ['sometimes', 'required'] : ['required'];
 
         return [
-            'title' => [$isUpdate ? 'sometimes' : 'required', 'string', 'max:255'],
+            'title' => [...$presence, 'string', 'max:255'],
             'description' => ['nullable', 'string'],
-            'image' => [$isUpdate ? 'sometimes' : 'required', 'string', 'max:2048'],
+            'image' => [...$presence, 'string', 'max:2048'],
             'category' => ['nullable', 'string', 'max:100'],
             'activity_date' => ['nullable', 'date'],
             'is_active' => ['nullable', 'boolean'],
             'sort_order' => ['nullable', 'integer', 'min:0'],
             'active' => ['nullable', 'boolean'],
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function messages(): array
+    {
+        return [
+            'title.required' => 'Judul foto kegiatan wajib diisi.',
+            'image.required' => 'Foto dokumentasi wajib diunggah atau diisi tautannya.',
+            'activity_date.date' => 'Format tanggal kegiatan tidak valid.',
         ];
     }
 

@@ -39,8 +39,36 @@ api.interceptors.request.use((config) => {
   return config
 })
 
+function upgradeInsecureStorageUrls(value) {
+  if (typeof window === 'undefined' || window.location.protocol !== 'https:') {
+    return value
+  }
+  const insecurePrefix = `http://${window.location.host}/storage/`
+  if (typeof value === 'string') {
+    return value.startsWith(insecurePrefix)
+      ? `/storage/${value.slice(insecurePrefix.length)}`
+      : value
+  }
+  if (Array.isArray(value)) {
+    return value.map(upgradeInsecureStorageUrls)
+  }
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = upgradeInsecureStorageUrls(v)
+    }
+    return out
+  }
+  return value
+}
+
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (response?.data) {
+      response.data = upgradeInsecureStorageUrls(response.data)
+    }
+    return response
+  },
   (error) => {
     if (error.response && error.response.status === 401) {
       localStorage.removeItem('auth_token')

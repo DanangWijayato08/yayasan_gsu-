@@ -32,7 +32,21 @@ class Program extends Model
     {
         static::saving(function (Program $program) {
             if (blank($program->slug)) {
-                $program->slug = Str::slug($program->title);
+                $baseSlug = Str::slug($program->title) ?: 'program';
+                $candidate = $baseSlug;
+                $counter = 2;
+
+                while (
+                    static::withTrashed()
+                        ->where('slug', $candidate)
+                        ->when($program->exists, fn ($q) => $q->whereKeyNot($program->getKey()))
+                        ->exists()
+                ) {
+                    $candidate = "{$baseSlug}-{$counter}";
+                    $counter++;
+                }
+
+                $program->slug = $candidate;
             }
         });
     }

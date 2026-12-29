@@ -22,6 +22,11 @@ const fallback = {
 const content = computed(() => ({ ...fallback, ...(about.value || {}) }))
 const missions = computed(() => Array.isArray(content.value.mission) ? content.value.mission : fallback.mission)
 const values = computed(() => Array.isArray(content.value.values) ? content.value.values : fallback.values)
+const orgStructure = computed(() => {
+  const raw = content.value.organization_structure
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item) => item && (item.name || item.role))
+})
 
 onMounted(async () => {
   if (props.data || props.skipFetch) return
@@ -83,6 +88,16 @@ watch(() => props.data, (value) => {
             <h3><i class="fa-solid fa-heart"></i> Nilai Pokok</h3>
             <div class="about__chips">
               <span v-for="item in values" :key="item">{{ item }}</span>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="orgStructure.length" class="about__org">
+          <h3><i class="fa-solid fa-sitemap"></i> Struktur Pengurus &amp; Organisasi</h3>
+          <div class="about__org-grid">
+            <div v-for="(member, idx) in orgStructure" :key="idx" class="about__org-card">
+              <strong>{{ member.name || '-' }}</strong>
+              <span>{{ member.role || 'Pengurus Yayasan' }}</span>
             </div>
           </div>
         </div>
@@ -280,6 +295,50 @@ watch(() => props.data, (value) => {
   color: var(--color-primary);
   margin-top: 3px;
   flex-shrink: 0;
+}
+
+.about__org {
+  margin-top: 26px;
+  background: var(--color-accent);
+  border-radius: var(--radius-sm);
+  padding: 22px;
+}
+
+.about__org h3 {
+  font-family: var(--font-body);
+  font-size: 0.92rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--color-secondary-dark);
+  margin-bottom: 14px;
+}
+
+.about__org-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.about__org-card {
+  background: #ffffff;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.about__org-card strong {
+  font-size: 0.9rem;
+  color: var(--color-text);
+}
+
+.about__org-card span {
+  font-size: 0.8rem;
+  color: var(--color-text-muted);
 }
 
 @media (max-width: 900px) {

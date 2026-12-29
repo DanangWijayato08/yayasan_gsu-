@@ -163,7 +163,7 @@ function onCustomAmountInput(event) {
   amountError.value = ''
 }
 
-function submit() {
+function nextOrSubmit() {
   amountError.value = ''
   if (!Number.isFinite(finalAmount.value) || finalAmount.value <= 0) {
     amountError.value = 'Masukkan nominal donasi yang valid (lebih dari Rp0).'
@@ -171,7 +171,23 @@ function submit() {
     return
   }
 
-  const rawPhone = settings.value?.whatsapp_number || '6281234567890'
+  if (step.value === 1) {
+    step.value = 2
+    return
+  }
+
+  if (step.value === 2) {
+    step.value = 3
+    return
+  }
+
+  if (!hasWhatsapp.value) {
+    submitted.value = true
+    setTimeout(() => (submitted.value = false), 4000)
+    return
+  }
+
+  const rawPhone = settings.value.whatsapp_number
   const donorName = form.value.name?.trim() || 'Hamba Allah'
   const methodLabel = method.value === 'qris' ? 'QRIS' : method.value === 'transfer' ? 'Transfer Bank' : 'E-Wallet'
 
@@ -193,6 +209,14 @@ function submit() {
   submitted.value = true
   setTimeout(() => (submitted.value = false), 3500)
 }
+
+const actionButtonLabel = computed(() => {
+  if (step.value === 1) return `Lanjut ke Data Donatur (${formatRp(finalAmount.value)})`
+  if (step.value === 2) return `Lanjut ke Pembayaran (${formatRp(finalAmount.value)})`
+  return hasWhatsapp.value
+    ? `Konfirmasi Donasi ${formatRp(finalAmount.value)} via WhatsApp`
+    : `Selesaikan Donasi ${formatRp(finalAmount.value)}`
+})
 </script>
 
 <template>
@@ -204,7 +228,20 @@ function submit() {
           <i class="fa-solid fa-bolt"></i> Saluran Donasi Langsung
         </span>
         <h2>QRIS &amp; Transfer Bank</h2>
-        <p>Pindai kode QRIS atau salin nomor rekening resmi Yayasan Gerakan Sedekah Umat untuk berdonasi langsung.</p>
+        <p>
+          <template v-if="hasQris && hasBankAccount">
+            Pindai kode QRIS atau salin nomor rekening resmi Yayasan Gerakan Sedekah Umat untuk berdonasi langsung.
+          </template>
+          <template v-else-if="hasQris">
+            Pindai kode QRIS resmi Yayasan Gerakan Sedekah Umat untuk berdonasi langsung melalui m-Banking atau E-Wallet.
+          </template>
+          <template v-else-if="hasBankAccount">
+            Salin nomor rekening resmi Yayasan Gerakan Sedekah Umat untuk berdonasi melalui transfer bank.
+          </template>
+          <template v-else>
+            Gunakan saluran resmi Yayasan Gerakan Sedekah Umat untuk menyalurkan donasi Anda.
+          </template>
+        </p>
       </div>
 
       <div v-if="loadingSettings" class="donate-direct__loading">
@@ -358,6 +395,8 @@ function submit() {
           </button>
         </div>
         <input
+          id="donation-custom-amount"
+          name="custom_amount"
           :value="customAmount"
           type="text"
           inputmode="numeric"
@@ -365,7 +404,6 @@ function submit() {
           placeholder="Atau masukkan nominal lain (contoh: 75000)"
           class="donate__input"
           @input="onCustomAmountInput"
-          @focus="step = 2"
         />
         <p v-if="amountError" class="donate__error" role="alert">
           <i class="fa-solid fa-circle-exclamation"></i> {{ amountError }}
@@ -375,9 +413,9 @@ function submit() {
       <div v-show="step >= 2">
         <h3 class="donate__step-title">Data Donatur</h3>
         <div class="donate__fields">
-          <input v-model="form.name" type="text" placeholder="Nama Lengkap" class="donate__input" @focus="step = 2" />
-          <input v-model="form.email" type="email" placeholder="Alamat Email" class="donate__input" @focus="step = 2" />
-          <input v-model="form.phone" type="tel" placeholder="Nomor WhatsApp" class="donate__input" @focus="step = 2" />
+          <input id="donor-name" name="donor_name" v-model="form.name" type="text" placeholder="Nama Lengkap (Opsional, kosongkan untuk Hamba Allah)" class="donate__input" />
+          <input id="donor-email" name="donor_email" v-model="form.email" type="email" placeholder="Alamat Email (Opsional)" class="donate__input" />
+          <input id="donor-phone" name="donor_phone" v-model="form.phone" type="tel" placeholder="Nomor WhatsApp (Opsional)" class="donate__input" />
         </div>
       </div>
 
@@ -428,26 +466,31 @@ function submit() {
 
         <!-- Konten Metode Transfer Bank -->
         <div v-else-if="method === 'transfer'" class="donate__method-content donate__bank">
-          <div class="donate__bank-top">
-            <div class="donate__bank-icon"><i class="fa-solid fa-building-columns"></i></div>
-            <div class="donate__bank-info">
-              <span class="donate__bank-name">{{ settings?.bank_name || 'Bank Syariah Indonesia' }}</span>
-              <strong class="donate__bank-acc">{{ settings?.bank_account_number || '1234567890' }}</strong>
-              <span class="donate__bank-holder">a.n. {{ settings?.bank_account_holder || 'Yayasan Gerakan Sedekah Umat' }}</span>
+          <template v-if="hasBankAccount">
+            <div class="donate__bank-top">
+              <div class="donate__bank-icon"><i class="fa-solid fa-building-columns"></i></div>
+              <div class="donate__bank-info">
+                <span class="donate__bank-name">{{ settings?.bank_name || 'Rekening Resmi Yayasan' }}</span>
+                <strong class="donate__bank-acc">{{ settings.bank_account_number }}</strong>
+                <span class="donate__bank-holder">a.n. {{ settings?.bank_account_holder || 'Yayasan Gerakan Sedekah Umat' }}</span>
+              </div>
+              <button
+                type="button"
+                class="donate__copy-btn"
+                :class="{ 'donate__copy-btn--copied': copied }"
+                :title="copied ? 'Nomor rekening disalin!' : 'Salin Nomor Rekening'"
+                @click="copyAccountNumber"
+              >
+                <i class="fa-solid" :class="copied ? 'fa-check' : 'fa-copy'"></i>
+                <span>{{ copied ? 'Disalin!' : 'Salin' }}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              class="donate__copy-btn"
-              :class="{ 'donate__copy-btn--copied': copied }"
-              :title="copied ? 'Nomor rekening disalin!' : 'Salin Nomor Rekening'"
-              @click="copyAccountNumber"
-            >
-              <i class="fa-solid" :class="copied ? 'fa-check' : 'fa-copy'"></i>
-              <span>{{ copied ? 'Disalin!' : 'Salin' }}</span>
-            </button>
-          </div>
-          <p v-if="settings?.payment_instruction" class="donate__bank-instruct">
-            <i class="fa-solid fa-circle-info"></i> {{ settings.payment_instruction }}
+            <p v-if="settings?.payment_instruction" class="donate__bank-instruct">
+              <i class="fa-solid fa-circle-info"></i> {{ settings.payment_instruction }}
+            </p>
+          </template>
+          <p v-else class="donate__ewallet-hint">
+            Nomor rekening bank sedang diperbarui oleh pengurus. Silakan gunakan metode <strong>QRIS</strong> di atas untuk berdonasi langsung.
           </p>
         </div>
 
@@ -465,13 +508,15 @@ function submit() {
         </div>
       </div>
 
-      <button type="button" class="btn btn-primary donate__submit" @click="submit">
-        <i class="fa-solid fa-heart"></i> Donasi {{ formatRp(finalAmount) }}
+      <button type="button" class="btn btn-primary donate__submit" @click="nextOrSubmit">
+        <i :class="step < 3 ? 'fa-solid fa-arrow-right' : hasWhatsapp ? 'fa-brands fa-whatsapp' : 'fa-solid fa-heart'"></i>
+        {{ actionButtonLabel }}
       </button>
 
       <transition name="fade">
         <p v-if="submitted" class="donate__success">
-          <i class="fa-solid fa-circle-check"></i> Terima kasih! Silakan lanjutkan konfirmasi melalui WhatsApp.
+          <i class="fa-solid fa-circle-check"></i>
+          {{ hasWhatsapp ? 'Terima kasih! Silakan lanjutkan konfirmasi melalui WhatsApp.' : 'Terima kasih! Silakan selesaikan pembayaran melalui QRIS atau rekening resmi di samping.' }}
         </p>
       </transition>
     </div>

@@ -565,6 +565,13 @@ function payload() {
       data[key] = form[key] !== '' && form[key] !== null && !isNaN(Number(form[key])) ? Number(form[key]) : 0
     } else if (type === 'boolean') {
       data[key] = Boolean(form[key])
+    } else if (type === 'url') {
+      const rawUrl = String(form[key] ?? '').trim()
+      data[key] = rawUrl && !/^https?:\/\//i.test(rawUrl) ? `https://${rawUrl}` : rawUrl
+    } else if (type === 'map') {
+      const rawMap = String(form[key] ?? '').trim()
+      const iframeMatch = rawMap.match(/src=["']([^"']+)["']/i)
+      data[key] = iframeMatch ? iframeMatch[1].trim() : rawMap
     } else {
       data[key] = form[key]
     }
@@ -1221,7 +1228,7 @@ onMounted(load)
           </div>
         </aside>
 
-        <form class="panel form" @submit.prevent="save">
+        <form class="panel form" novalidate @submit.prevent="save">
           <!-- Inline Dismissible Alert for Errors -->
           <div v-if="error" class="form-alert form-alert--error">
             <i class="fa-solid fa-triangle-exclamation"></i>
@@ -1412,8 +1419,8 @@ onMounted(load)
                           <input
                             v-model.number="form[field[0]][idx]"
                             type="number"
-                            min="1000"
-                            step="1000"
+                            min="1"
+                            step="any"
                             class="amount-field"
                           />
                         </div>

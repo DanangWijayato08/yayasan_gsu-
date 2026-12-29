@@ -11,6 +11,36 @@ class UpdateSingletonSettingRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ((string) $this->route('type') !== 'contact-settings') {
+            return;
+        }
+
+        $normalized = [];
+
+        foreach (['instagram_url', 'facebook_url', 'youtube_url', 'tiktok_url'] as $field) {
+            $value = $this->input($field);
+            if (is_string($value)) {
+                $trimmed = trim($value);
+                if ($trimmed !== '' && ! preg_match('/^https?:\/\//i', $trimmed)) {
+                    $trimmed = 'https://'.$trimmed;
+                }
+                $normalized[$field] = $trimmed === '' ? null : $trimmed;
+            }
+        }
+
+        $embed = $this->input('google_maps_embed');
+        if (is_string($embed)) {
+            $trimmed = trim($embed);
+            $normalized['google_maps_embed'] = $trimmed === '' ? null : $trimmed;
+        }
+
+        if ($normalized !== []) {
+            $this->merge($normalized);
+        }
+    }
+
     /**
      * @return array<string, mixed>
      */
@@ -28,7 +58,12 @@ class UpdateSingletonSettingRequest extends FormRequest
                 'facebook_url' => ['nullable', 'url', 'max:255'],
                 'youtube_url' => ['nullable', 'url', 'max:255'],
                 'tiktok_url' => ['nullable', 'url', 'max:255'],
-                'google_maps_embed' => ['nullable', 'string', 'max:2048', 'regex:/^https:\/\/www\.google\.com\/maps\/embed/i'],
+                'google_maps_embed' => [
+                    'nullable',
+                    'string',
+                    'max:2048',
+                    'regex:/^https:\/\/(www\.google\.com\/maps\/embed|maps\.google\.com\/maps\?.*output=embed)/i',
+                ],
                 'operational_hours' => ['nullable', 'string', 'max:255'],
             ],
             'site-settings' => [
@@ -84,7 +119,13 @@ class UpdateSingletonSettingRequest extends FormRequest
             'title.required' => 'Judul wajib diisi dan tidak boleh kosong.',
             'description.required' => 'Deskripsi singkat wajib diisi dan tidak boleh kosong.',
             'email.email' => 'Format alamat email tidak valid.',
+            'instagram_url.url' => 'Tautan Instagram tidak valid (contoh: https://instagram.com/yayasan.gsu).',
+            'facebook_url.url' => 'Tautan Facebook tidak valid (contoh: https://facebook.com/yayasangsu).',
+            'youtube_url.url' => 'Tautan YouTube tidak valid (contoh: https://youtube.com/@yayasangsu).',
+            'tiktok_url.url' => 'Tautan TikTok tidak valid (contoh: https://tiktok.com/@gerakansedekahumat).',
             'google_maps_embed.regex' => 'Tautan peta harus berasal dari fitur Sematkan Peta Google Maps (berawalan https://www.google.com/maps/embed).',
+            'collected_amount.integer' => 'Dana terkumpul harus berupa angka bulat.',
+            'target_amount.integer' => 'Target dana harus berupa angka bulat.',
         ];
     }
 }

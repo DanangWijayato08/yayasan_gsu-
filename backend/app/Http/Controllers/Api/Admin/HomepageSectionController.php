@@ -41,9 +41,11 @@ class HomepageSectionController extends Controller
 
     private function validated(Request $request, ?HomepageSection $section = null): array
     {
+        $presence = $section ? ['sometimes', 'required'] : ['required'];
+
         return $request->validate([
             'section_key' => [
-                $section ? 'sometimes' : 'required',
+                ...$presence,
                 'string',
                 'max:100',
                 Rule::unique('homepage_sections', 'section_key')->ignore($section?->id),
@@ -59,6 +61,10 @@ class HomepageSectionController extends Controller
             'extra_data' => 'nullable|array',
             'is_active' => 'nullable|boolean',
             'sort_order' => 'nullable|integer|min:0',
+        ], [
+            'section_key.required' => 'Kode bagian (identitas unik) wajib diisi.',
+            'section_key.unique' => 'Kode bagian tersebut sudah digunakan. Gunakan kode unik yang berbeda.',
+            'extra_data.array' => 'Data ekstra harus berformat objek JSON yang valid.',
         ]);
     }
 }
