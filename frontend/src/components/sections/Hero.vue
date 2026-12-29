@@ -5,6 +5,7 @@ import { publicService } from '@/services/publicService'
 
 const props = defineProps({
   data: { type: Object, default: null },
+  loading: { type: Boolean, default: false },
   skipFetch: { type: Boolean, default: false },
 })
 
@@ -84,7 +85,9 @@ watch(() => props.data, (value) => {
 
       <div class="hero__visual">
         <div class="hero__image-frame">
+          <div v-if="loading && !hero" class="hero__image-skeleton" aria-hidden="true"></div>
           <img
+            v-else
             class="hero__image"
             :src="content.image"
             alt="Kegiatan sosial Gerakan Sedekah Umat"
@@ -199,6 +202,19 @@ watch(() => props.data, (value) => {
   box-shadow: var(--shadow-md);
 }
 
+.hero__image-skeleton {
+  width: 100%;
+  aspect-ratio: 4/4.2;
+  background: linear-gradient(90deg, var(--color-accent) 25%, #eceee9 50%, var(--color-accent) 75%);
+  background-size: 200% 100%;
+  animation: hero-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes hero-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
 .hero__image {
   width: 100%;
   aspect-ratio: 4/4.2;
@@ -255,7 +271,8 @@ watch(() => props.data, (value) => {
 @media (max-width: 960px) {
   .hero { padding: 36px 0 48px; }
   .hero__grid { grid-template-columns: 1fr; gap: 36px; }
-  .hero__image { aspect-ratio: 16/10; }
+  .hero__image,
+  .hero__image-skeleton { aspect-ratio: 16/10; }
 }
 
 @media (max-width: 520px) {

@@ -4,9 +4,10 @@ import { contactService, publicService } from '@/services/api/client'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
 import { normalizeWhatsAppNumber as cleanWaNumber } from '@/utils/whatsapp'
 import { resolveGoogleMapsDirectUrl, resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
+import { readPublicCache, writePublicCache } from '@/utils/publicCache'
 
 const form = ref({ name: '', email: '', phone: '', subject: '', message: '' })
-const settings = ref(null)
+const settings = ref(readPublicCache('contact'))
 const layoutStore = usePublicLayoutStore()
 const isSubmitting = ref(false)
 const sent = ref(false)
@@ -58,9 +59,10 @@ onMounted(async () => {
     const response = await publicService.contactSettings()
     if (response?.data && !response.data.__PHP_Incomplete_Class_Name) {
       settings.value = response.data
+      writePublicCache('contact', response.data)
     }
   } catch {
-    settings.value = null
+    if (!settings.value) settings.value = null
   }
   if (!layoutStore.loaded) {
     await layoutStore.load()

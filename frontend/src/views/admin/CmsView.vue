@@ -6,6 +6,7 @@ import { adminService } from '@/services/adminService'
 import { uploadService } from '@/services/uploadService'
 import { usePublicLayoutStore } from '@/stores/publicLayout'
 import { resolveGoogleMapsDirectUrl, resolveGoogleMapsEmbedUrl } from '@/utils/formatters'
+import { clearPublicCaches } from '@/utils/publicCache'
 
 const route = useRoute()
 const loading = ref(true)
@@ -890,6 +891,7 @@ async function save() {
       savedItem = res?.data
     }
 
+    clearPublicCaches()
     showToast(prevEditingId ? 'Perubahan berhasil disimpan.' : 'Data baru berhasil ditambahkan!')
     await load()
 
@@ -942,6 +944,7 @@ async function confirmDestroy() {
     if (deletedWasEditing) {
       editingId.value = null
     }
+    clearPublicCaches()
     showToast('Data berhasil dihapus.')
     await load()
     if (deletedWasEditing) {

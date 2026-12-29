@@ -1,13 +1,17 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { publicService } from '@/services/publicService'
+import { readPublicCache, writePublicCache } from '@/utils/publicCache'
 
 const props = defineProps({
   data: { type: Object, default: null },
+  loading: { type: Boolean, default: false },
   skipFetch: { type: Boolean, default: false },
 })
 
-const about = ref(props.data)
+const cachedAbout = props.data || readPublicCache('about')
+const about = ref(cachedAbout)
+const isLoading = ref(!cachedAbout && (props.loading || !props.skipFetch))
 
 const fallback = {
   title: 'Membangun warisan kasih sayang melalui aksi kolektif.',
@@ -33,13 +37,23 @@ onMounted(async () => {
   try {
     const { data } = await publicService.about()
     about.value = data || null
+    if (data) writePublicCache('about', data)
   } catch {
-    about.value = null
+    if (!about.value) about.value = null
+  } finally {
+    isLoading.value = false
   }
 })
 
 watch(() => props.data, (value) => {
-  if (value) about.value = value
+  if (value) {
+    about.value = value
+    isLoading.value = false
+  }
+})
+
+watch(() => props.loading, (value) => {
+  if (!value) isLoading.value = false
 })
 </script>
 
@@ -51,7 +65,9 @@ watch(() => props.data, (value) => {
           <div class="about__image-tag">
             <i class="fa-solid fa-landmark"></i> Profil Yayasan
           </div>
+          <div v-if="isLoading && !about" class="about__image-skeleton" aria-hidden="true"></div>
           <img
+            v-else
             :src="content.image"
             alt="Kegiatan Yayasan Gerakan Sedekah Umat"
             width="600"
@@ -129,6 +145,19 @@ watch(() => props.data, (value) => {
   border: 1px solid var(--color-border);
   aspect-ratio: 4 / 3;
   background: var(--color-accent);
+}
+
+.about__image-skeleton {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--color-accent) 25%, #eceee9 50%, var(--color-accent) 75%);
+  background-size: 200% 100%;
+  animation: about-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes about-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 .about__image-wrapper img {

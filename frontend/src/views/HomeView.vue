@@ -8,9 +8,12 @@ import Gallery from '../components/sections/Gallery.vue'
 import Testimonial from '../components/common/Testimonial.vue'
 import ProgressBar from '../components/common/ProgressBar.vue'
 import { publicService } from '@/services/publicService'
+import { readPublicCache, writePublicCache } from '@/utils/publicCache'
 
-const donationCta = ref(null)
-const homeData = ref(null)
+const initialHome = readPublicCache('home')
+const homeData = ref(initialHome)
+const donationCta = ref(initialHome?.homepage_sections?.donation_cta || null)
+const homeReady = ref(Boolean(initialHome))
 const fallbackCta = {
   title: 'Bantuan Ramadan 2026',
   subtitle: 'Kampanye Khusus',
@@ -48,17 +51,24 @@ onMounted(async () => {
     const { data } = await publicService.home()
     homeData.value = data || null
     donationCta.value = data?.homepage_sections?.donation_cta || null
+    if (data) {
+      writePublicCache('home', data)
+    }
   } catch {
-    donationCta.value = null
+    if (!homeData.value) {
+      donationCta.value = null
+    }
+  } finally {
+    homeReady.value = true
   }
 })
 </script>
 
 <template>
   <div>
-    <Hero :data="homeData?.homepage_sections?.hero" skip-fetch />
+    <Hero :data="homeData?.homepage_sections?.hero" :loading="!homeReady" skip-fetch />
     <Stats :homepage="homeData?.homepage_sections" skip-fetch />
-    <About :data="homeData?.about_page" skip-fetch />
+    <About :data="homeData?.about_page" :loading="!homeReady" skip-fetch />
 
     <section class="section">
       <div class="container">

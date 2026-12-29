@@ -5,10 +5,12 @@ import ProgressBar from '../common/ProgressBar.vue'
 import { publicService } from '@/services/api/client'
 import { buildWhatsAppUrl } from '@/utils/whatsapp'
 import { formatRupiah as formatRp } from '@/utils/formatters'
+import { readPublicCache, writePublicCache } from '@/utils/publicCache'
 
 const route = useRoute()
-const settings = ref(null)
-const loadingSettings = ref(true)
+const cachedDonation = readPublicCache('donation')
+const settings = ref(cachedDonation)
+const loadingSettings = ref(!cachedDonation)
 const amounts = computed(() =>
   settings.value?.suggested_amounts?.length
     ? settings.value.suggested_amounts
@@ -133,14 +135,20 @@ function handleKeydown(event) {
 
 onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
+  if (settings.value?.suggested_amounts?.length) {
+    selectedAmount.value = settings.value.suggested_amounts[0]
+  }
   try {
     const response = await publicService.donationSettings()
     settings.value = response.data
+    if (response.data) {
+      writePublicCache('donation', response.data)
+    }
     if (settings.value?.suggested_amounts?.length) {
       selectedAmount.value = settings.value.suggested_amounts[0]
     }
   } catch {
-    settings.value = null
+    if (!settings.value) settings.value = null
   } finally {
     loadingSettings.value = false
   }
